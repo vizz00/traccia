@@ -1,0 +1,293 @@
+// traccia. — mappa per escursioni e scialpinismo.
+import * as maplibregl from '../vendor/maplibre-gl.mjs';
+import {
+  BASES, OVERLAYS, CH_BOUNDS, DEM_URL, DEM_MAXZOOM, CONTOUR_THRESHOLDS, mergeSettings,
+} from './layers.js';
+
+const STORE_KEY = 'traccia-settings';
+const ACCENT = '#a9d9b6';
+
+// ---------- Impostazioni salvate ----------
+function loadSettings() {
+  try { return mergeSettings(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { return mergeSettings(null); }
+}
+const settings = loadSettings();
+let saveTimer = 0;
+function saveSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch { /* spazio pieno: pazienza */ }
+  }, 300);
+}
+
+// ---------- Pendenze calcolate (in sottofondo) ----------
+const slopeWorkers = [0, 1].map(() => new Worker(new URL('./slope-worker.js', import.meta.url), { type: 'module' }));
+let nextId = 1, rr = 0;
+const pending = new Map();
+for (const w of slopeWorkers) {
+  w.onmessage = (e) => {
+    const p = pending.get(e.data.id);
+    if (!p) return;
+    pending.delete(e.data.id);
+    if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve({ data: e.data.data });
+  };
+}
+maplibregl.addProtocol('slope', (params) => {
+  // slope://z/x/y
+  const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
+  const url = DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    slopeWorkers[rr++ % slopeWorkers.length].postMessage({ id, url, z, y });
+  });
+});
+
+// ---------- Curve di livello (maplibre-contour) ----------
+const demSource = new window.mlcontour.DemSource({
+  url: DEM_URL, encoding: 'terrarium', maxzoom: 14, worker: true, cacheSize: 200, timeoutMs: 15000,
+});
+demSource.setupMaplibre(maplibregl);
+
+// ---------- Stile della mappa ----------
+function buildStyle() {
+  const sources = {
+    dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAXZOOM },
+    'dem-hs': { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAXZOOM },
+    slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 9, maxzoom: 14 },
+    contours: {
+      type: 'vector',
+      tiles: [demSource.contourProtocolUrl({ thresholds: CONTOUR_THRESHOLDS, contourLayer: 'contours', elevationKey: 'ele', levelKey: 'level' })],
+      maxzoom: 15,
+    },
+  };
+  const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe6dc' } }];
+  for (const b of BASES) {
+    sources[`${b.id}-world`] = { type: 'raster', tiles: b.world.tiles, tileSize: 256, maxzoom: b.world.maxzoom, attribution: b.world.attribution };
+    sources[`${b.id}-ch`] = { type: 'raster', tiles: b.ch.tiles, tileSize: 256, maxzoom: b.ch.maxzoom, bounds: CH_BOUNDS, attribution: b.ch.attribution };
+    const vis = b.id === settings.base ? 'visible' : 'none';
+    layers.push({ id: `${b.id}-world`, type: 'raster', source: `${b.id}-world`, layout: { visibility: vis } });
+    layers.push({ id: `${b.id}-ch`, type: 'raster', source: `${b.id}-ch`, layout: { visibility: vis } });
+  }
+  for (const o of OVERLAYS) {
+    const s = settings.overlays[o.id];
+    const visibility = s.on ? 'visible' : 'none';
+    if (o.kind === 'raster') {
+      sources[o.id] = { type: 'raster', tiles: o.tiles, tileSize: 256, maxzoom: o.maxzoom, bounds: o.bounds, attribution: o.attribution };
+      layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity } });
+    } else if (o.kind === 'slope') {
+      layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'nearest' } });
+    } else if (o.kind === 'hillshade') {
+      layers.push({
+        id: 'hillshade', type: 'hillshade', source: 'dem-hs', layout: { visibility },
+        paint: { 'hillshade-exaggeration': s.opacity, 'hillshade-shadow-color': '#0b1f16', 'hillshade-highlight-color': 'rgba(255,255,255,0.35)' },
+      });
+    } else if (o.kind === 'contours') {
+      layers.push({
+        id: 'contours', type: 'line', source: 'contours', 'source-layer': 'contours', layout: { visibility },
+        paint: {
+          'line-color': '#7a4a1e',
+          'line-opacity': s.opacity,
+          'line-width': ['match', ['get', 'level'], 1, 1.3, 0.6],
+        },
+      });
+    }
+  }
+  return { version: 8, sources, layers };
+}
+
+// Livelli MapLibre che appartengono a un livello dell'elenco.
+const layerIds = (id) => [id];
+
+// ---------- Mappa ----------
+const map = new maplibregl.Map({
+  container: 'map',
+  style: buildStyle(),
+  center: settings.view.center,
+  zoom: settings.view.zoom,
+  bearing: settings.view.bearing,
+  pitch: 0,
+  maxPitch: 75,
+  attributionControl: { compact: true },
+  hash: false,
+});
+// Niente gesto a due dita per il 3D: si entra solo col pulsante.
+map.touchPitch.disable();
+map.dragRotate.disable();
+map.keyboard.disableRotation();
+map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
+
+map.on('moveend', () => {
+  const c = map.getCenter();
+  settings.view = { center: [+c.lng.toFixed(5), +c.lat.toFixed(5)], zoom: +map.getZoom().toFixed(2), bearing: +map.getBearing().toFixed(1) };
+  saveSettings();
+});
+
+// ---------- Pannello livelli ----------
+const panel = document.getElementById('layers-panel');
+const baseRow = document.getElementById('base-row');
+const overlayList = document.getElementById('overlay-list');
+
+function setBase(id) {
+  settings.base = id;
+  for (const b of BASES) {
+    const vis = b.id === id ? 'visible' : 'none';
+    map.setLayoutProperty(`${b.id}-world`, 'visibility', vis);
+    map.setLayoutProperty(`${b.id}-ch`, 'visibility', vis);
+  }
+  for (const btn of baseRow.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.dataset.base === id));
+  saveSettings();
+}
+
+function setOverlayOn(o, on) {
+  settings.overlays[o.id].on = on;
+  for (const l of layerIds(o.id)) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
+  saveSettings();
+}
+
+function setOverlayOpacity(o, v) {
+  settings.overlays[o.id].opacity = v;
+  const prop = o.kind === 'hillshade' ? 'hillshade-exaggeration' : o.kind === 'contours' ? 'line-opacity' : 'raster-opacity';
+  for (const l of layerIds(o.id)) map.setPaintProperty(l, prop, v);
+  saveSettings();
+}
+
+function renderPanel() {
+  baseRow.innerHTML = '';
+  for (const b of BASES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.dataset.base = b.id;
+    btn.textContent = b.title;
+    btn.setAttribute('aria-pressed', String(b.id === settings.base));
+    btn.addEventListener('click', () => setBase(b.id));
+    baseRow.append(btn);
+  }
+  overlayList.innerHTML = '';
+  for (const o of OVERLAYS) {
+    const s = settings.overlays[o.id];
+    const li = document.createElement('li');
+    li.className = 'overlay';
+    li.innerHTML = `
+      <div class="overlay-head">
+        <span class="overlay-title">${o.title}</span>
+        <button type="button" class="info-btn" aria-label="Cosa mostra ${o.title}" aria-expanded="false">i</button>
+        <label class="switch"><input type="checkbox" ${s.on ? 'checked' : ''} aria-label="${o.title}"><span></span></label>
+      </div>
+      <p class="overlay-info" hidden>${o.info}</p>
+      <label class="opacity" ${s.on ? '' : 'hidden'}>
+        <span>Opacità</span>
+        <input type="range" min="5" max="100" step="5" value="${Math.round(s.opacity * 100)}" aria-label="Opacità di ${o.title}">
+        <output>${Math.round(s.opacity * 100)}%</output>
+      </label>`;
+    const check = li.querySelector('input[type=checkbox]');
+    const opacity = li.querySelector('.opacity');
+    const range = li.querySelector('input[type=range]');
+    const out = li.querySelector('output');
+    const infoBtn = li.querySelector('.info-btn');
+    const info = li.querySelector('.overlay-info');
+    check.addEventListener('change', () => { setOverlayOn(o, check.checked); opacity.hidden = !check.checked; });
+    range.addEventListener('input', () => { out.textContent = `${range.value}%`; setOverlayOpacity(o, range.value / 100); });
+    infoBtn.addEventListener('click', () => {
+      info.hidden = !info.hidden;
+      infoBtn.setAttribute('aria-expanded', String(!info.hidden));
+    });
+    overlayList.append(li);
+  }
+}
+
+function openPanel(open) {
+  panel.hidden = !open;
+  document.getElementById('btn-layers').setAttribute('aria-expanded', String(open));
+}
+document.getElementById('btn-layers').addEventListener('click', () => openPanel(panel.hidden));
+document.getElementById('panel-close').addEventListener('click', () => openPanel(false));
+map.on('click', () => openPanel(false));
+renderPanel();
+
+// ---------- Posizione ----------
+const locBtn = document.getElementById('btn-locate');
+let watchId = null;
+let follow = false;
+let me = null;
+function showMe(pos) {
+  const ll = [pos.coords.longitude, pos.coords.latitude];
+  if (!me) {
+    const el = document.createElement('div');
+    el.className = 'me-dot';
+    me = new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map);
+  } else me.setLngLat(ll);
+  if (follow) map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), 14), duration: 600 });
+  follow = false;
+  locBtn.classList.add('active');
+}
+locBtn.addEventListener('click', () => {
+  if (!('geolocation' in navigator)) return toast('Posizione non disponibile su questo dispositivo.');
+  follow = true;
+  if (me && watchId !== null) {
+    map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 14), duration: 600 });
+    follow = false;
+    return;
+  }
+  if (watchId === null) {
+    watchId = navigator.geolocation.watchPosition(showMe, (err) => {
+      locBtn.classList.remove('active');
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      toast(err.code === 1 ? 'Permesso di posizione negato. Attivalo in Impostazioni › Safari › Posizione.' : 'Non trovo la posizione.');
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+});
+
+// ---------- 3D (solo col pulsante) ----------
+const btn3d = document.getElementById('btn-3d');
+let is3d = false;
+btn3d.addEventListener('click', () => {
+  is3d = !is3d;
+  btn3d.setAttribute('aria-pressed', String(is3d));
+  if (is3d) {
+    map.setTerrain({ source: 'dem', exaggeration: 1.2 });
+    map.setSky({ 'sky-color': '#9cc3e0', 'horizon-color': '#e8efe9', 'fog-color': '#e8efe9', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.4 });
+    map.touchPitch.enable();
+    map.dragRotate.enable();
+    map.easeTo({ pitch: 62, zoom: Math.min(map.getZoom(), 14.5), duration: 900 });
+  } else {
+    map.touchPitch.disable();
+    map.dragRotate.disable();
+    map.easeTo({ pitch: 0, bearing: 0, duration: 700 });
+    map.once('moveend', () => { if (!is3d) map.setTerrain(null); });
+  }
+});
+
+// Bussola: compare solo se la mappa è ruotata; un tocco la riporta a nord.
+const compass = document.getElementById('btn-compass');
+const needle = compass.querySelector('svg');
+function updateCompass() {
+  const b = map.getBearing();
+  compass.hidden = Math.abs(b) < 0.5 && map.getPitch() < 1;
+  needle.style.transform = `rotate(${-b}deg)`;
+}
+map.on('rotate', updateCompass);
+map.on('pitch', updateCompass);
+compass.addEventListener('click', () => map.easeTo({ bearing: 0, duration: 500 }));
+updateCompass();
+
+// ---------- Messaggi brevi ----------
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
+}
+window.addEventListener('offline', () => toast('Sei offline: vedi le zone già aperte prima.'));
+
+// ---------- App installabile / offline ----------
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js');
+}
+
+// Per i test e il debug.
+window.__traccia = { map, settings, ACCENT };

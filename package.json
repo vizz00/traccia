@@ -1,0 +1,9 @@
+{
+  "name": "traccia",
+  "private": true,
+  "type": "module",
+  "description": "PWA statica: nessuna compilazione. MapLibre è copiato in vendor/. Serve solo per i test.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

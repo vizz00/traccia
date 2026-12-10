@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>traccia.</title>
+  <meta name="description" content="Mappe per escursioni e scialpinismo: swisstopo in Svizzera, pendenze, curve di livello, 3D.">
+  <meta name="theme-color" content="#0b1f16">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="traccia.">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="map" aria-label="Mappa"></div>
+
+  <div class="brand" aria-hidden="true">traccia<span>.</span></div>
+
+  <div class="map-buttons">
+    <button id="btn-layers" class="map-btn" type="button" aria-label="Livelli della mappa" aria-expanded="false" aria-controls="layers-panel">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13 10 5.5L22 13"/><path d="m2 17.5 10 5.5 10-5.5" opacity=".55"/></svg>
+    </button>
+    <button id="btn-locate" class="map-btn" type="button" aria-label="La mia posizione">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg>
+    </button>
+    <button id="btn-3d" class="map-btn" type="button" aria-label="Vista 3D" aria-pressed="false"><span>3D</span></button>
+    <button id="btn-compass" class="map-btn" type="button" aria-label="Riporta a nord" hidden>
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 16 12H8Z" fill="#e5484d"/><path d="M12 22 8 12h8Z" fill="currentColor" opacity=".7"/></svg>
+    </button>
+  </div>
+
+  <section id="layers-panel" class="sheet" hidden aria-label="Livelli">
+    <div class="sheet-head">
+      <h2>Mappa</h2>
+      <button id="panel-close" class="icon-btn" type="button" aria-label="Chiudi">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="base-row" class="chips" role="group" aria-label="Mappa di base"></div>
+    <p class="note">In Svizzera la base è swisstopo; fuori, OpenTopoMap.</p>
+    <h3>Livelli</h3>
+    <ul id="overlay-list" class="overlays"></ul>
+  </section>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="vendor/maplibre-contour.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { terrariumHeight, metersPerPixel, slopeColor, slopeImage, pixelLat } from '../js/slope.js';
+
+const encode = (h) => {
+  const v = h + 32768;
+  const r = Math.floor(v / 256), g = Math.floor(v - r * 256), b = Math.round((v - Math.floor(v)) * 256);
+  return [r, g, b, 255];
+};
+
+test('quota terrarium', () => {
+  assert.equal(terrariumHeight(128, 0, 0), 0);
+  assert.equal(terrariumHeight(...encode(4478).slice(0, 3)), 4478);
+});
+
+test('metri per pixel', () => {
+  assert.ok(Math.abs(metersPerPixel(0, 0) - 156543.03) < 0.1);
+  assert.ok(metersPerPixel(14, 46) < metersPerPixel(14, 0));
+});
+
+test('colori pendenze', () => {
+  assert.equal(slopeColor(25), null);
+  assert.deepEqual(slopeColor(32).slice(0, 3), [245, 228, 0]);
+  assert.deepEqual(slopeColor(37).slice(0, 3), [243, 146, 0]);
+  assert.deepEqual(slopeColor(42).slice(0, 3), [227, 6, 19]);
+  assert.deepEqual(slopeColor(50).slice(0, 3), [166, 76, 166]);
+});
+
+// Piano inclinato di un angolo noto: il centro della tessera deve avere quel colore.
+function plane(deg, z, y, size = 16) {
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  for (let row = 0; row < size; row++) {
+    const cell = metersPerPixel(z, pixelLat(z, y, row, size), size);
+    for (let col = 0; col < size; col++) {
+      const h = 2000 + col * cell * Math.tan((deg * Math.PI) / 180);
+      rgba.set(encode(h), (row * size + col) * 4);
+    }
+  }
+  return rgba;
+}
+
+test('piano a 20° resta trasparente, 33° giallo, 43° rosso', () => {
+  const z = 18, y = 92000, size = 16; // tessera piccola per il test: scala coerente con size
+  const center = ((size / 2) * size + size / 2) * 4;
+  assert.equal(slopeImage(plane(20, z, y), size, z, y)[center + 3], 0);
+  assert.deepEqual([...slopeImage(plane(33, z, y), size, z, y).slice(center, center + 3)], [245, 228, 0]);
+  assert.deepEqual([...slopeImage(plane(43, z, y), size, z, y).slice(center, center + 3)], [227, 6, 19]);
+});

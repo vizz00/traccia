@@ -1,0 +1,110 @@
+// Service worker: rende l'app installabile e apribile anche senza rete,
+// e tiene le tessere di mappa già viste per usarle offline.
+// Quando cambi i file dell'app, aumenta il numero di VERSION.
+const VERSION = 'v1';
+const CACHE = `traccia-shell-${VERSION}`;
+const TILE_CACHE = 'traccia-tiles-v1';
+const FONT_CACHE = 'traccia-fonts-v1';
+// Tessere tenute al massimo (poi si tolgono le più vecchie). ~20 kB l'una: circa 300 MB.
+const MAX_TILES = 15000;
+
+const SHELL = [
+  './',
+  'index.html',
+  'css/style.css',
+  'js/app.js',
+  'js/layers.js',
+  'js/slope.js',
+  'js/slope-worker.js',
+  'vendor/maplibre-gl.mjs',
+  'vendor/maplibre-gl-worker.mjs',
+  'vendor/maplibre-gl.css',
+  'vendor/maplibre-contour.min.js',
+  'manifest.webmanifest',
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+];
+
+const TILE_HOSTS = [
+  'wmts.geo.admin.ch',
+  'tile.opentopomap.org', 'a.tile.opentopomap.org', 'b.tile.opentopomap.org', 'c.tile.opentopomap.org',
+  'server.arcgisonline.com',
+  's3.amazonaws.com',
+];
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+const NET_WAIT_MS = 3000;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('traccia-shell-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+let trimming = false;
+let added = 0;
+async function trimTiles() {
+  if (trimming) return;
+  trimming = true;
+  try {
+    const cache = await caches.open(TILE_CACHE);
+    const keys = await cache.keys();
+    const extra = keys.length - MAX_TILES;
+    for (let i = 0; i < extra; i++) await cache.delete(keys[i]);
+  } finally { trimming = false; }
+}
+
+// Tessere: prima la copia salvata, altrimenti la rete (e la si salva).
+async function tile(request) {
+  const cache = await caches.open(TILE_CACHE);
+  const hit = await cache.match(request, { ignoreVary: true });
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok) {
+    cache.put(request, res.clone());
+    if (++added % 200 === 0) trimTiles();
+  }
+  return res;
+}
+
+async function font(request) {
+  const cache = await caches.open(FONT_CACHE);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok || res.type === 'opaque') cache.put(request, res.clone());
+  return res;
+}
+
+// File dell'app: la rete se risponde in fretta, altrimenti la copia salvata.
+async function shell(request) {
+  const cache = await caches.open(CACHE);
+  const net = fetch(request).then((res) => {
+    if (res.ok) cache.put(request, res.clone());
+    return res;
+  });
+  const timeout = new Promise((resolve) => setTimeout(resolve, NET_WAIT_MS, null));
+  try {
+    const res = await Promise.race([net, timeout]);
+    if (res) return res;
+  } catch { /* offline */ }
+  const hit = await cache.match(request, { ignoreSearch: true });
+  if (hit) return hit;
+  return net;
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (TILE_HOSTS.includes(url.hostname)) event.respondWith(tile(req));
+  else if (FONT_HOSTS.includes(url.hostname)) event.respondWith(font(req));
+  else if (url.origin === self.location.origin) event.respondWith(shell(req));
+});
