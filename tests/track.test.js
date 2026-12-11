@@ -74,3 +74,13 @@ test('lonLatToTile', () => {
   const t = lonLatToTile(0, 0, 1);
   assert.ok(Math.abs(t.x - 1) < 1e-9 && Math.abs(t.y - 1) < 1e-9);
 });
+
+test('sections accetta una soglia per punto', () => {
+  const slope = [20, 36, 36, 36, 20, 33, 33, 33, 20];
+  const d = slope.map((_, i) => i * 20);
+  const ele = slope.map(() => 2000);
+  const lim = [40, 35, 35, 35, 40, 40, 40, 40, 40];
+  const s = sections(slope, d, ele, lim, 30, 25);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].i0, 1);
+});

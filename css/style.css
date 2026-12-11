@@ -213,3 +213,11 @@ body {
 .gita .chip{font-size:13px;padding:8px 4px}
 .drop-hint { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 3px dashed var(--accent); border-radius: 20px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text); font: 800 26px var(--display); pointer-events: none; }
 .drop-hint[hidden] { display: none; }
+.gita .chips { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.av-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 14px; }
+.av-lvl { flex: none; min-width: 34px; padding: 5px 6px; border-radius: 8px; font: 800 15px/1 var(--display); font-style: normal; text-align: center; }
+.av-per { margin: 10px 0 0; font-weight: 700; }
+.av-probs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.av-probs li { background: var(--card); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.av-probs span { display: block; color: var(--muted); font-size: 12.5px; }
+.av-key { display: inline-block; width: 18px; height: 6px; margin-right: 8px; border-radius: 3px; background: #ff2d7a; vertical-align: middle; }
