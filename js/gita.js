@@ -119,16 +119,16 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   }
 
   // ---------- Sulla mappa ----------
-  const SEG_COLORS = ['#ffffff', '#ffffff', '#ffffff', '#f5e400', '#f39200', '#e30613', '#a64ca6'];
+  const SEG_COLORS = ['#ff1f8e', '#ff1f8e', '#ff1f8e', '#f5e400', '#f39200', '#e30613', '#a64ca6'];
   function ensureLayers() {
     if (map.getSource('gita')) return;
     map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b1f16', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.9 } });
-    map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
+    map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.95 } });
+    map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff1f8e', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
     map.addLayer({
       id: 'gita-seg', type: 'line', source: 'gita-seg', layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ffffff'], 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] },
+      paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ff1f8e'], 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] },
     });
   }
   function dot(cls) {
