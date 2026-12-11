@@ -1,0 +1,115 @@
+// Tocca un punto della mappa: quota, pendenza ed esposizione dal rilievo, bollettino valanghe della zona
+// (con i problemi che valgono per quel pendio) e meteo alla quota del punto.
+import { bulletinForPoint, dangerAt, inElevation, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { weatherFor, weatherBody } from './weather.js';
+
+const ASPECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const ASPECT_IT = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TERRAIN_Z = 14;
+
+export function initPoint({ map, maplibregl, runJob }) {
+  const card = document.getElementById('point-card'), body = document.getElementById('point-body');
+  let seq = 0, P = null, marker = null, day = 0;
+
+  const blocked = () => ['layers-panel', 'gpx-sheet'].some((id) => { const el = document.getElementById(id); return el && !el.hidden; });
+  map.on('click', (e) => {
+    if (e.originalEvent?.target?.tagName !== 'CANVAS') return; // marker e pulsanti
+    if (blocked()) return; // il tocco serve a chiudere il pannello
+    open(e.lngLat.lat, e.lngLat.lng);
+  });
+
+  function close() {
+    seq++;
+    P = null;
+    marker?.remove(); marker = null;
+    card.hidden = true;
+  }
+
+  async function open(lat, lon) {
+    const my = ++seq;
+    P = { lat, lon, ele: NaN, slope: NaN, aspect: NaN, terrain: 'loading', av: { status: 'loading' }, wx: { status: 'loading' } };
+    if (!marker) { const el = document.createElement('div'); el.className = 'pt-pin'; marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map); } else marker.setLngLat([lon, lat]);
+    card.hidden = false;
+    render();
+    try {
+      const { data } = await runJob({ type: 'sample', z: TERRAIN_Z, pts: new Float64Array([lon, lat]) });
+      if (my !== seq) return;
+      const f = new Float32Array(data);
+      Object.assign(P, { ele: f[0], slope: f[1], aspect: f[2], terrain: Number.isFinite(f[0]) ? 'ok' : 'none' });
+    } catch { if (my !== seq) return; P.terrain = 'none'; }
+    render();
+    loadBulletin(my);
+    loadWeather(my);
+  }
+
+  async function loadBulletin(my) {
+    P.av = { status: 'loading' };
+    render();
+    try {
+      const r = await bulletinForPoint(P.lat, P.lon, { day: romeDate(new Date(), day) });
+      if (my !== seq) return;
+      P.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone } : { status: 'ok', ...r };
+    } catch { if (my !== seq) return; P.av = { status: 'error' }; }
+    render();
+  }
+  async function loadWeather(my) {
+    if (!Number.isFinite(P.ele)) { P.wx = { status: 'noele' }; render(); return; }
+    try {
+      const r = await weatherFor(P.lat, P.lon, P.ele);
+      if (my !== seq) return;
+      P.wx = { status: 'ok', ...r };
+    } catch { if (my !== seq) return; P.wx = { status: 'error' }; }
+    render();
+  }
+
+  const dms = (v, pos, neg) => `${Math.abs(v).toFixed(4).replace('.', ',')}° ${v >= 0 ? pos : neg}`;
+
+  function bulletinHtml() {
+    const a = P.av;
+    const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-pday="${n}" aria-pressed="${n === day}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
+    let h = '<h3>Bollettino valanghe</h3>';
+    if (a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>';
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS per questa zona (fuori dai paesi coperti).</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Non riesco a scaricare il bollettino (rete o fonte non raggiungibile).</p>${dayBtns}`;
+    if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? zoneLabel(a.zone.name) : a.zone.id)} non ancora pubblicato per ${day ? 'domani' : 'oggi'}.</p>${dayBtns}`;
+    const b = a.bulletin;
+    const badge = (r) => { const c = DANGER_COLORS[r.level] || ['#2a4a3a', '#fff']; return `<i class="av-lvl" style="background:${c[0]};color:${c[1]}">${r.level ?? '–'}${esc(r.sub || '')}</i>`; };
+    const here = Number.isFinite(P.ele) ? dangerAt(b, P.ele) : null;
+    const aspCode = Number.isFinite(P.aspect) ? ASPECT[Math.round(P.aspect / 45) % 8] : null;
+    const applies = (p) => Number.isFinite(P.ele) && inElevation(p.elevation, P.ele) && (!p.aspectList.length || (aspCode && p.aspectList.includes(aspCode))) && P.slope >= 30 && p.type !== 'no_distinct_problem' && p.type !== 'favourable_situation';
+    const rows = b.periods.map((p) => `${b.periods.length > 1 ? `<p class="gita-sub av-per">${esc(p.label)}</p>` : ''}${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
+    h += `${dayBtns}<p class="gita-sub"><b>${esc(zoneLabel(b.zoneName || a.zone.name || a.zone.id))}</b> · ${esc(a.day)}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>`;
+    if (here != null) { const c = DANGER_COLORS[here] || ['#2a4a3a', '#fff']; h += `<p class="pt-here"><i class="av-lvl" style="background:${c[0]};color:${c[1]}">${here}</i> a ${Math.round(P.ele)} m</p>`; }
+    h += rows;
+    if (b.headline[0]) h += `<p class="gita-sub">${esc(b.headline[0])}</p>`;
+    h += b.problems.length
+      ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${b.problems.map((p) => `<li class="${applies(p) ? 'pt-applies' : ''}"><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''}${applies(p) ? ' <em>vale su questo pendio</em>' : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>`
+      : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>';
+    return h + `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0). Il bollettino vale per tutta la zona, non per il singolo pendio.</p>`;
+  }
+
+  function weatherHtml() {
+    const w = P.wx;
+    const h = `<h3>Meteo${Number.isFinite(P.ele) ? ` a ${Math.round(P.ele)} m` : ''}</h3>`;
+    if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il meteo…</p>';
+    if (w.status === 'noele') return h + '<p class="gita-sub">Quota del punto non disponibile (rilievo non raggiungibile): niente meteo.</p>';
+    if (w.status === 'error') return h + '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>';
+    return h + weatherBody(w, P.ele);
+  }
+
+  function render() {
+    if (!P) return;
+    const terr = P.terrain === 'loading' ? 'leggo il rilievo…' : P.terrain === 'ok' ? `${Math.round(P.ele)} m${Number.isFinite(P.slope) ? ` · pendio ${Math.round(P.slope)}°${Number.isFinite(P.aspect) ? ' ' + ASPECT_IT[Math.round(P.aspect / 45) % 8] : ''}` : ''}` : 'quota non disponibile';
+    const y = body.scrollTop;
+    body.innerHTML = `<div class="gita-head"><h2>Punto</h2>
+      <button type="button" class="icon-btn" id="point-close" aria-label="Chiudi il punto"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <p class="gita-sub">${dms(P.lat, 'N', 'S')} ${dms(P.lon, 'E', 'O')} · ${terr}</p>
+      ${bulletinHtml()}${weatherHtml()}`;
+    body.scrollTop = y;
+    document.getElementById('point-close').addEventListener('click', close);
+    body.querySelectorAll('[data-pday]').forEach((b) => b.addEventListener('click', () => { day = +b.dataset.pday; const my = seq; loadBulletin(my); }));
+  }
+
+  return { close, get state() { return P; } };
+}

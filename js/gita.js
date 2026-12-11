@@ -5,10 +5,10 @@ import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munte
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
-import { bulletinForPoint, applyToTrack, romeDate, zoneLabel } from './avalanche.js';
+import { weatherFor, weatherBody, weatherSummaryText } from './weather.js';
+import { bulletinForPoint, applyToTrack, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
-const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
 const WARN = '#0b2a9c';
 const TRAP = '#d9480f'; // arancio scuro: terreno trappola (a lato della traccia)
 const CORN = '#c2188f'; // magenta: creste e cornici (a lato della traccia)
@@ -33,7 +33,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let avDay = 0; // 0 = oggi, 1 = domani
   // Sezioni a scomparsa: open = aperta, on = disegnata su mappa e profilo. Si ricordano.
   const SEC_KEY = 'traccia-sections';
-  const SEC = { wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
+  const SEC = { meteo: { open: false, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
   try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: sv[k].on !== false }); } catch { /* ok */ }
   const saveSec = () => { try { localStorage.setItem(SEC_KEY, JSON.stringify(SEC)); } catch { /* ok */ } };
   const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
@@ -41,7 +41,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const st = SEC[key];
     return `<div class="sec${st.open ? ' open' : ''}"><div class="sec-head">
       <button type="button" class="sec-toggle" data-sec-toggle="${key}" aria-expanded="${st.open}">${CHEV}<i class="av-key ${cls}"></i><span>${title}</span><em>${sum}</em></button>
-      <button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>
+      ${key === 'meteo' ? '' : `<button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>`}
     </div>${st.open ? `<div class="sec-body">${body}</div>` : ''}</div>`;
   }
   let cursor = null; // indice del campione evidenziato
@@ -143,6 +143,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     loadAvalanche(mine);
     loadWind(mine);
     loadRisk(mine);
+    loadWeather(mine);
   }
 
   // ---------- Bollettino valanghe ----------
@@ -187,6 +188,30 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function computeHz() {
     if (G?.risk?.status !== 'ok') { if (G) G.hz = null; return; }
     G.hz = classifyHazards(G.risk.data, G.ele, G.slope, G.wind?.status === 'ok' ? G.wind.summary : null);
+  }
+  async function loadWeather(mine) {
+    const e = mine.ele.filter(Number.isFinite);
+    if (!e.length) return;
+    const top = Math.max(...e);
+    const k = mine.ele.findIndex((v) => v === top);
+    mine.meteo = { status: 'loading', ele: top };
+    render();
+    try {
+      const r = await weatherFor(mine.s[k].lat, mine.s[k].lon, top);
+      if (G !== mine) return;
+      mine.meteo = { status: 'ok', ele: top, ...r };
+    } catch (err) {
+      if (G !== mine) return;
+      mine.meteo = { status: 'error', ele: top };
+    }
+    render();
+  }
+  function meteoHtml() {
+    const m = G.meteo;
+    if (!m) return '';
+    const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>' : weatherBody(m, m.ele);
+    const sum = m.status === 'ok' ? weatherSummaryText(m) : m.status === 'loading' ? '…' : 'non disponibile';
+    return section('meteo', `Meteo a ${Math.round(m.ele)} m`, 'av-meteo', body, sum);
   }
   async function loadWind(mine) {
     const e = mine.ele.filter(Number.isFinite);
@@ -354,6 +379,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
     return `
       ${bulletinHtml()}
+      ${meteoHtml()}
       ${estimates()}
       <h3>Analisi</h3>
       <div class="gita-grid">

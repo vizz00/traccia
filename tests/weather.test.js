@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseWeather, weatherBody, weatherUrl, weatherSummaryText } from '../js/weather.js';
+
+// 5 giorni di dati orari: 3 passati, oggi e domani, a partire da 2026-12-08T00:00.
+const time = [], temp = [], snow = [], zt = [], ws = [], wd = [];
+for (let d = 8; d <= 12; d++) for (let h = 0; h < 24; h++) {
+  time.push(`2026-12-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:00`);
+  temp.push(-5 + h / 4); snow.push(d === 10 ? 0.5 : d === 11 ? 0.25 : 0); zt.push(2000 + h * 20); ws.push(30); wd.push(300);
+}
+const json = { hourly: { time, temperature_2m: temp, snowfall: snow, freezing_level_height: zt, wind_speed_700hPa: ws, wind_direction_700hPa: wd } };
+
+test('meteo: neve fresca, zero termico, vento', () => {
+  const s = parseWeather(json, 700, '2026-12-11T12:00');
+  assert.equal(s.snow24, 8.75);
+  assert.equal(s.snow72, 15.25);
+  assert.equal(s.next24, 2.75);
+  assert.equal(s.now.zt, 2000 + 12 * 20);
+  assert.equal(s.rows.length, 5);
+  assert.deepEqual(s.ztRange, [2000 + 6 * 20, 2000 + 18 * 20]);
+  assert.equal(s.tomorrow.snow, 0);
+  assert.equal(s.tomorrow.wind, 30);
+});
+test('meteo: testo e url', () => {
+  const s = parseWeather(json, 700, '2026-12-11T12:00');
+  const w = { summary: s, stale: false };
+  assert.match(weatherSummaryText(w), /neve 24 h 8,8 cm/);
+  assert.match(weatherBody(w, 2900), /Domani/);
+  assert.match(weatherUrl(45.9, 7.7, 2900, 700), /elevation=2900/);
+  assert.equal(parseWeather({ hourly: { time: [] } }, 700), null);
+});
