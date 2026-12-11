@@ -7,6 +7,7 @@ import {
 const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
+import { initRoutePick } from './routepick.js';
 import { initSkiRoutes } from './skiroutes.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
@@ -335,7 +336,8 @@ function toast(msg) {
 }
 window.addEventListener('offline', () => toast('Sei offline: vedi le zone già aperte prima.'));
 
-initGita({ map, maplibregl, runJob, toast });
+const gita = initGita({ map, maplibregl, runJob, toast });
+initRoutePick({ map, maplibregl, skiRoutes, gita, toast, isOn: (id) => !!settings.overlays[id]?.on });
 
 // ---------- App installabile / offline ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

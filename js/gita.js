@@ -605,5 +605,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     } catch { /* niente */ }
   }
 
-  return { loadText, loadUrl, clearGita, get state() { return G; } };
+  // Apre come gita un percorso già noto: points = [{lat, lon, ele?}]
+  function openPoints(points, name) {
+    if (!points || points.length < 2) return toast('Percorso troppo corto.');
+    showSheet(false);
+    start({ name, points }, name);
+  }
+
+  return { loadText, loadUrl, openPoints, clearGita, get state() { return G; } };
 }

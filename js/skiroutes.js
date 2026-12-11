@@ -42,7 +42,7 @@ export function toGeoJSON(elements) {
   };
   for (const el of elements || []) {
     const t = el.tags || {};
-    const props = { name: t.name || t.ref || '', difficulty: t['piste:difficulty'] || '' };
+    const props = { name: t.name || t.ref || '', difficulty: t['piste:difficulty'] || '', rid: el.type === 'relation' ? el.id : 0 };
     if (el.type === 'way') line(el.geometry, props);
     else if (el.type === 'relation') for (const m of el.members || []) if (m.type === 'way') line(m.geometry, props);
   }
@@ -93,5 +93,5 @@ export function initSkiRoutes({ map, id = 'ski-osm', box, toast }) {
     }
   }
   map.on('moveend', update);
-  return { update };
+  return { update, features: () => [...data.values()].flat() };
 }
