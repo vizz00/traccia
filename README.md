@@ -1,4 +1,4 @@
-# traccia.
+# Traccia
 
 Mappa per escursioni e scialpinismo, come web app (PWA) da aggiungere alla Home dell'iPhone.
 File statici, nessuna compilazione: MapLibre GL è copiato in `vendor/`.
