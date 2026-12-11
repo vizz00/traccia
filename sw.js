@@ -25,7 +25,6 @@ const SHELL = [
   'js/gita.js',
   'js/avalanche.js',
   'js/wind.js',
-  'js/draw.js',
   'js/skiroutes.js',
   'vendor/pmtiles.mjs',
   'vendor/maplibre-gl.mjs',

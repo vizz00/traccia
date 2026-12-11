@@ -223,15 +223,3 @@ body {
 .av-key { display: inline-block; width: 18px; height: 6px; margin-right: 8px; border-radius: 3px; background: #0b2a9c; vertical-align: middle; }
 .av-dash { background: #00c2d1; }
 
-/* Disegno traccia */
-.draw-bar {
-  position: fixed; left: 10px; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 20;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
-  display: flex; flex-direction: column; gap: 10px; font-size: 14px;
-}
-.draw-bar[hidden] { display: none; }
-.draw-actions { display: flex; gap: 6px; }
-.draw-actions .chip { flex: 1; padding: 9px 4px; font-size: 13px; }
-.draw-actions .chip:disabled { opacity: .4; }
-.draw-actions .primary-chip { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
-@media (min-width: 700px) { .draw-bar { left: 50%; right: auto; width: 440px; transform: translateX(-50%); } }
