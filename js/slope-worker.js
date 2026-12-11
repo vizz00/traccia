@@ -2,6 +2,7 @@
 // - 'slope': scarica il rilievo e lo trasforma in pendenze colorate;
 // - 'ch': scarica la tessera swisstopo e la ritaglia sul confine svizzero.
 import { heightsFromRgba, upsampleHeights, slopeFromHeights, terrainAt, lonLatToTile } from './slope.js';
+import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
 import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
@@ -111,6 +112,27 @@ async function sample({ z, pts }) {
   return out.buffer;
 }
 
+// Terreno attorno a ogni punto (vedi risk.js). pts = [lon, lat, ...]; ritorna Float32Array(n * RISK_STRIDE).
+async function risk({ z, pts }) {
+  const n = pts.length / 2;
+  const keys = new Map();
+  for (let i = 0; i < n; i++) {
+    const lon = pts[i * 2], lat = pts[i * 2 + 1];
+    const dx = 280 / (111320 * Math.cos((lat * Math.PI) / 180)), dy = 280 / 110574;
+    const a = lonLatToTile(lon - dx, lat + dy, z), b = lonLatToTile(lon + dx, lat - dy, z);
+    for (let tx = Math.floor(a.x); tx <= Math.floor(b.x); tx++) for (let ty = Math.floor(a.y); ty <= Math.floor(b.y); ty++) keys.set(`${tx}/${ty}`, [tx, ty]);
+  }
+  const cache = new Map();
+  const list = [...keys.values()];
+  for (let k = 0; k < list.length; k += 6) {
+    await Promise.all(list.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty)); }));
+  }
+  const heightAt = makeHeightAt(z, (tx, ty) => cache.get(`${tx}/${ty}`) || null, lonLatToTile);
+  const out = new Float32Array(n * RISK_STRIDE).fill(NaN);
+  for (let i = 0; i < n; i++) out.set(riskAt(heightAt, pts[i * 2], pts[i * 2 + 1]), i * RISK_STRIDE);
+  return out.buffer;
+}
+
 // Carte swisstopo oltre confine: dove la carta non ha dati è tutta bianca. Si rende trasparente
 // ogni quadratino di BLOCK×BLOCK pixel completamente bianco, ma solo fuori dal confine svizzero
 // (dentro, il bianco è carta vera).
@@ -178,7 +200,7 @@ async function ch({ url, z, x, y, ring }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
