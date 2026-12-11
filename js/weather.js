@@ -158,5 +158,5 @@ export function weatherBody(w, ele) {
   if (s.rows.length) {
     h += `<table class="wx-table"><thead><tr><th>Oggi</th><th>°C</th><th>0 °C</th><th>vento</th><th>neve</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${String(r.h).padStart(2, '0')}:00</td><td>${n0(r.temp)}°</td><td>${n0(r.zt)} m</td><td>${n0(r.wind)} ${Number.isFinite(r.dir) ? dirName(r.dir) : ''}</td><td>${cm(r.snow)}</td></tr>`).join('')}</tbody></table>`;
   }
-  return h + polvereLink('', 'Previsioni a 10 giorni e finestre di polvere in Polvere') + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
+  return h + polvereLink('', 'Previsioni a 10 giorni in Polvere') + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
 }
