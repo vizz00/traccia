@@ -130,9 +130,12 @@ export function initOffline({ map, settings, toast }) {
       const li = document.createElement('li');
       li.className = 'off-zone';
       const d = new Date(zn.date);
-      li.innerHTML = `<button type="button" class="off-name"></button><span class="off-meta"></span><button type="button" class="chip off-del">Elimina</button>`;
+      li.innerHTML = `<button type="button" class="off-name"></button><span class="off-meta"></span><button type="button" class="chip off-fix" hidden>Completa</button><button type="button" class="chip off-del">Elimina</button>`;
       li.querySelector('.off-name').textContent = zn.name;
-      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.failed ? ` · ${zn.failed} tessere mancanti` : ''}${zn.done ? '' : ' · incompleta'}`;
+      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.done && zn.total ? ' · completa ✓' : zn.done ? ' · da verificare' : ` · INCOMPLETA${zn.missing ? ` (mancano ${zn.missing}/${zn.total})` : ''}${zn.lastErr ? ` · ${zn.lastErr}` : ''}`}`;
+      const fix = li.querySelector('.off-fix');
+      fix.hidden = !!(zn.done && zn.total);
+      fix.addEventListener('click', () => run(zn, true));
       li.querySelector('.off-name').addEventListener('click', () => map.fitBounds([[zn.bbox[0], zn.bbox[1]], [zn.bbox[2], zn.bbox[3]]], { padding: 20, duration: 800 }));
       li.querySelector('.off-del').addEventListener('click', async () => {
         await caches.delete(ZONE_PREFIX + zn.id);
@@ -157,63 +160,100 @@ export function initOffline({ map, settings, toast }) {
     return { tpl: tj.tiles[0], res };
   }
 
-  async function download(bbox, name) {
-    if (busy) return;
-    if (!navigator.onLine) return toast('Serve la rete per scaricare.');
-    try { await navigator.storage?.persist?.(); } catch { /* pazienza */ }
-    const id = Date.now().toString(36);
-    const cache = await caches.open(ZONE_PREFIX + id);
-    let osm = null;
-    if ((BASES.find((b) => b.id === settings.base) || BASES[0]).world === 'osm') {
-      try { osm = await osmTemplate(); await cache.put(OSM_SOURCE.url, osm.res); } catch { toast('Mappa OSM non raggiungibile: scarico il resto.'); }
-    }
-    const p = planZone({ bbox, maxZ, baseId: settings.base, overlaysOn: overlaysOn(), osmTiles: osm?.tpl });
-    const items = p.items.filter((it) => !it.osm);
-    const zone = { id, name, bbox, maxZ, base: settings.base, bytes: 0, date: Date.now(), done: false, failed: 0 };
-    save([...load(), zone]);
-    busy = { stop: false };
-    go.disabled = true; goGita.disabled = true;
-    bar.hidden = false; bar.max = items.length; bar.value = 0;
-    let i = 0, ok = 0, bytes = 0, failed = 0, lastSave = 0;
+  const keyOf = (it) => (it.dem ? demKey(...it.dem) : it.url);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Scarica gli elementi nella cache della zona. Ritorna { bytes, lastErr }.
+  async function fetchAll(cache, items, label) {
+    let i = 0, bytes = 0;
+    let lastErr = '';
     const one = async (it) => {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         try {
           if (it.dem) {
             const buf = await demTile(...it.dem);
-            const body = buf ?? '';
-            await cache.put(demKey(...it.dem), new Response(body, { headers: buf ? {} : { 'x-dem': 'none' } }));
+            await cache.put(demKey(...it.dem), new Response(buf ?? '', { headers: buf ? {} : { 'x-dem': 'none' } }));
             bytes += buf?.byteLength ?? 0;
           } else {
-            // cache: 'no-store' = il service worker non la mette anche nella cache normale
             const res = await fetch(it.url, { cache: 'no-store' });
-            if (res.status === 404 || res.status === 204) return; // niente dati lì
-            if (!res.ok) throw new Error(res.status);
+            if (res.status === 404 || res.status === 204) { // niente dati lì: lo si segna, così non si richiede
+              await cache.put(it.url, new Response('', { headers: { 'x-empty': '1' } }));
+              return true;
+            }
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const blob = await res.blob();
+            if (!blob.size) throw new Error('vuota');
             await cache.put(it.url, new Response(blob, { headers: { 'content-type': res.headers.get('content-type') || '' } }));
             bytes += blob.size;
           }
-          ok++;
-          return;
+          return true;
         } catch (err) {
-          if (err?.name === 'QuotaExceededError') { busy.stop = true; toast('Spazio pieno sul telefono: zona scaricata solo in parte.'); return; }
+          lastErr = err?.name === 'QuotaExceededError' ? 'spazio pieno' : String(err?.message || err);
+          if (err?.name === 'QuotaExceededError') { busy.stop = true; return false; }
+          await sleep(500 * 2 ** attempt);
         }
       }
-      failed++;
+      return false;
     };
     const worker = async () => {
       while (!busy.stop && i < items.length) {
         await one(items[i++]);
         bar.value++;
-        est.textContent = `Scarico… ${bar.value}/${items.length} · ${mb(bytes)}`;
-        if (Date.now() - lastSave > 2000) { lastSave = Date.now(); zone.bytes = bytes; save(load().map((z) => (z.id === id ? { ...zone } : z))); }
+        est.textContent = `${label} ${bar.value}/${bar.max} · ${mb(bytes)}`;
       }
     };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    zone.bytes = bytes; zone.failed = failed; zone.done = !busy.stop;
-    save(load().map((z) => (z.id === id ? zone : z)));
+    await Promise.all(Array.from({ length: 4 }, worker));
+    return { bytes, lastErr };
+  }
+
+  // Quali elementi del piano non sono davvero nella cache della zona?
+  async function missingIn(cache, items) {
+    const out = [];
+    for (const it of items) if (!(await cache.match(keyOf(it)))) out.push(it);
+    return out;
+  }
+
+  // Scarica (o completa) una zona: scarica, poi controlla davvero cosa manca e riprova (fino a 3 giri).
+  async function run(zone, resume) {
+    if (busy) return;
+    if (!navigator.onLine) return toast('Serve la rete per scaricare.');
+    try { await navigator.storage?.persist?.(); } catch { /* pazienza */ }
+    const cache = await caches.open(ZONE_PREFIX + zone.id);
+    let osm = null;
+    if ((BASES.find((b) => b.id === zone.base) || BASES[0]).world === 'osm') {
+      try { osm = await osmTemplate(); await cache.put(OSM_SOURCE.url, osm.res); } catch { toast('Mappa OSM non raggiungibile: scarico il resto.'); }
+    }
+    const plan0 = planZone({ bbox: zone.bbox, maxZ: zone.maxZ, baseId: zone.base, overlaysOn: zone.overlays || [], osmTiles: osm?.tpl });
+    const items = plan0.items.filter((it) => !it.osm);
+    busy = { stop: false };
+    go.disabled = true; goGita.disabled = true;
+    bar.hidden = false;
+    let todo = resume ? await missingIn(cache, items) : items;
+    let lastErr = '';
+    for (let round = 1; round <= 3 && todo.length && !busy.stop; round++) {
+      bar.max = todo.length; bar.value = 0;
+      const r = await fetchAll(cache, todo, round === 1 ? 'Scarico…' : `Ricontrollo (giro ${round})…`);
+      lastErr = r.lastErr || lastErr;
+      todo = await missingIn(cache, todo);
+      if (todo.length) await sleep(1500);
+    }
+    zone.missing = todo.length;
+    zone.total = items.length;
+    zone.lastErr = todo.length ? lastErr : '';
+    zone.done = !busy.stop && !todo.length;
+    try { zone.bytes = (await navigator.storage.estimate()).usage ?? zone.bytes; } catch { /* pazienza */ }
+    save(load().map((z) => (z.id === zone.id ? zone : z)));
     busy = null; bar.hidden = true; go.disabled = false; goGita.disabled = false;
-    toast(failed ? `Zona scaricata (${mb(bytes)}), ${failed} tessere non riuscite: riprova con rete migliore.` : `Zona scaricata: ${mb(bytes)}. Ora funziona anche senza rete.`);
+    toast(zone.done ? `Zona completa e verificata: ${items.length} tessere. Ora funziona anche senza rete.` : `Zona INCOMPLETA: mancano ${todo.length} tessere su ${items.length}${lastErr ? ` (${lastErr})` : ''}. Premi "Completa" con rete buona.`);
     renderList(); refresh();
+  }
+
+  async function download(bbox, name) {
+    if (busy) return;
+    const zone = { id: Date.now().toString(36), name, bbox, maxZ, base: settings.base, overlays: overlaysOn(), bytes: 0, date: Date.now(), done: false, missing: 0, total: 0 };
+    save([...load(), zone]);
+    renderList();
+    await run(zone, false);
   }
 
   for (const b of detail.querySelectorAll('button')) {

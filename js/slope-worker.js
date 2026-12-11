@@ -24,7 +24,9 @@ async function loadBitmap(url) {
   const res = await fetch(url);
   if (res.status === 404 || res.status === 204) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return createImageBitmap(await res.blob(), RAW);
+  const blob = await res.blob();
+  if (!blob.size) return null;
+  return createImageBitmap(blob, RAW);
 }
 
 async function heightsOf(buf) {
@@ -167,7 +169,39 @@ function fillRing(ctx, z, x, y, size, ring) {
   ctx.fill();
 }
 
-async function ch({ url, z, x, y, ring }) {
+// Senza rete e senza la tessera esatta: usa quella di zoom più basso già salvata (sfocata, ma c'è).
+async function parentFallback(url) {
+  const m = /^(.*\/)(\d+)\/(\d+)\/(\d+)\.(jpeg|png)$/.exec(url);
+  if (!m) return null;
+  const z = +m[2], x = +m[3], y = +m[4];
+  for (let k = 1; k <= 5 && z - k >= 0; k++) {
+    const hit = await caches.match(`${m[1]}${z - k}/${x >> k}/${y >> k}.${m[5]}`, { ignoreVary: true });
+    if (!hit) continue;
+    const buf = await hit.arrayBuffer();
+    if (!buf.byteLength) continue;
+    const bmp = await createImageBitmap(new Blob([buf]));
+    const size = 256;
+    const c = new OffscreenCanvas(size, size);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const bs = bmp.width;
+    ctx.drawImage(bmp, (x & (2 ** k - 1)) * (bs / 2 ** k), (y & (2 ** k - 1)) * (bs / 2 ** k), bs / 2 ** k, bs / 2 ** k, 0, 0, size, size);
+    return (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+  }
+  return null;
+}
+
+async function ch(job) {
+  try {
+    return await chTile(job);
+  } catch (err) {
+    const fb = await parentFallback(job.url).catch(() => null);
+    if (fb) return fb;
+    throw err;
+  }
+}
+
+async function chTile({ url, z, x, y, ring }) {
   const area = RINGS[ring] || RINGS.exact;
   const kind = classifyTile(z, x, y, 256, area);
   if (kind === 'out') return empty();
@@ -175,7 +209,8 @@ async function ch({ url, z, x, y, ring }) {
   if (classifyTile(z, x, y, 256, RINGS.exact) === 'in') {
     const res = await fetch(url);
     if (!res.ok) return empty();
-    return res.arrayBuffer();
+    const buf = await res.arrayBuffer();
+    return buf.byteLength ? buf : empty(); // vuota = "niente dati" salvato dalla zona offline
   }
   const bmp = await loadBitmap(url);
   if (!bmp) return empty();
