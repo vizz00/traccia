@@ -33,7 +33,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let avDay = 0; // 0 = oggi, 1 = domani
   // Sezioni a scomparsa: open = aperta, on = disegnata su mappa e profilo. Si ricordano.
   const SEC_KEY = 'traccia-sections';
-  const SEC = { bull: { open: true, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
+  const SEC = { wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
   try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: sv[k].on !== false }); } catch { /* ok */ }
   const saveSec = () => { try { localStorage.setItem(SEC_KEY, JSON.stringify(SEC)); } catch { /* ok */ } };
   const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
@@ -260,7 +260,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         }
       }
       const warn = [];
-      if (G?.avc && SEC.bull.on) {
+      if (G?.avc) {
         for (let i = 0; i < coords.length - 1; i++) {
           if (G.avc.hit[i].length || G.avc.hit[i + 1].length) warn.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         }
@@ -445,12 +445,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     }
     return h + '<p class="gita-note">Vento del modello meteo, non misurato. Non vede creste, cornici né dove la neve si è davvero depositata.</p>';
   }
+  // Il bollettino è un dato ufficiale, non una stima: sempre aperto e sempre disegnato.
   function bulletinHtml() {
-    const a = G.av;
-    let sum = '…';
-    if (a?.status === 'ok') sum = `grado ${a.bulletin.max ?? '–'}`;
-    else if (a && a.status !== 'loading') sum = 'non disponibile';
-    return section('bull', 'Bollettino valanghe', '', bulletinBody(), sum);
+    return '<h3>Bollettino valanghe</h3>' + bulletinBody();
   }
   function bulletinBody() {
     const a = G.av;
@@ -529,7 +526,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       last = i;
     }
     let warnBars = '';
-    if (G.avc && SEC.bull.on) {
+    if (G.avc) {
       for (let i = 0; i < G.s.length - 1; i++) {
         if (G.avc.hit[i].length) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 5}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}"/>`;
       }
