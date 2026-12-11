@@ -1,6 +1,6 @@
 // Tocca un punto della mappa: quota, pendenza ed esposizione dal rilievo, bollettino valanghe della zona
 // (con i problemi che valgono per quel pendio) e meteo alla quota del punto.
-import { bulletinForPoint, dangerAt, inElevation, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { bulletinForPoint, inElevation, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
 import { weatherFor, weatherBody } from './weather.js';
 
 const ASPECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -78,12 +78,10 @@ export function initPoint({ map, maplibregl, runJob }) {
     if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? zoneLabel(a.zone.name) : a.zone.id)} non ancora pubblicato per ${day ? 'domani' : 'oggi'}.</p>${dayBtns}`;
     const b = a.bulletin;
     const badge = (r) => { const c = DANGER_COLORS[r.level] || ['#2a4a3a', '#fff']; return `<i class="av-lvl" style="background:${c[0]};color:${c[1]}">${r.level ?? '–'}${esc(r.sub || '')}</i>`; };
-    const here = Number.isFinite(P.ele) ? dangerAt(b, P.ele) : null;
     const aspCode = Number.isFinite(P.aspect) ? ASPECT[Math.round(P.aspect / 45) % 8] : null;
     const applies = (p) => Number.isFinite(P.ele) && inElevation(p.elevation, P.ele) && (!p.aspectList.length || (aspCode && p.aspectList.includes(aspCode))) && P.slope >= 30 && p.type !== 'no_distinct_problem' && p.type !== 'favourable_situation';
     const rows = b.periods.map((p) => `${b.periods.length > 1 ? `<p class="gita-sub av-per">${esc(p.label)}</p>` : ''}${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
     h += `${dayBtns}<p class="gita-sub"><b>${esc(zoneLabel(b.zoneName || a.zone.name || a.zone.id))}</b> · ${esc(a.day)}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>`;
-    if (here != null) { const c = DANGER_COLORS[here] || ['#2a4a3a', '#fff']; h += `<p class="pt-here"><i class="av-lvl" style="background:${c[0]};color:${c[1]}">${here}</i> a ${Math.round(P.ele)} m</p>`; }
     h += rows;
     if (b.headline[0]) h += `<p class="gita-sub">${esc(b.headline[0])}</p>`;
     h += b.problems.length
@@ -103,11 +101,12 @@ export function initPoint({ map, maplibregl, runJob }) {
 
   function render() {
     if (!P) return;
-    const terr = P.terrain === 'loading' ? 'leggo il rilievo…' : P.terrain === 'ok' ? `${Math.round(P.ele)} m${Number.isFinite(P.slope) ? ` · pendio ${Math.round(P.slope)}°${Number.isFinite(P.aspect) ? ' ' + ASPECT_IT[Math.round(P.aspect / 45) % 8] : ''}` : ''}` : 'quota non disponibile';
+    const big = P.terrain === 'loading' ? '…' : P.terrain === 'ok' ? `${Math.round(P.ele)} m` : 'quota n.d.';
+    const small = P.terrain === 'ok' && Number.isFinite(P.slope) ? `pendio ${Math.round(P.slope)}°${Number.isFinite(P.aspect) ? ' ' + ASPECT_IT[Math.round(P.aspect / 45) % 8] : ''} · ` : '';
     const y = body.scrollTop;
-    body.innerHTML = `<div class="gita-head"><h2>Punto</h2>
+    body.innerHTML = `<div class="gita-head"><h2 class="pt-ele">${big}</h2>
       <button type="button" class="icon-btn" id="point-close" aria-label="Chiudi il punto"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <p class="gita-sub">${dms(P.lat, 'N', 'S')} ${dms(P.lon, 'E', 'O')} · ${terr}</p>
+      <p class="gita-sub">${small}${dms(P.lat, 'N', 'S')} ${dms(P.lon, 'E', 'O')}</p>
       ${bulletinHtml()}${weatherHtml()}`;
     body.scrollTop = y;
     document.getElementById('point-close').addEventListener('click', close);

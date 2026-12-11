@@ -264,3 +264,4 @@ body {
 .wx-sky { display: flex; align-items: center; gap: 2px; min-height: 30px; }
 .wx-snow { font-size: 12px; color: var(--muted); min-height: 20px; } .wx-snow strong { font: 800 18px var(--display); color: #6f8cff; }
 .wx-wind { font-size: 14px; color: var(--text); } .wx-wind i { display: inline-block; font-style: normal; font-size: 10px; margin-right: 4px; color: var(--muted); }
+.gita-head h2.pt-ele { font: 800 34px/1.05 var(--display); letter-spacing: -0.03em; }
