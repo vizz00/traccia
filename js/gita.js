@@ -1,8 +1,12 @@
 // Gita: apri un GPX, vedi la traccia sulla mappa, il profilo colorato per pendenza e l'analisi.
 import { parseGPX } from './gpx.js';
-import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
+import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
+
+import { bulletinForPoint, applyToTrack, romeDate, zoneLabel } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
+const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
+const WARN = '#0b2a9c';
 const TERRAIN_Z = 14;
 const fmtKm = (m) => `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} km`;
 const fmtM = (m) => `${Math.round(m)} m`;
@@ -19,7 +23,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let mapLoaded = map.loaded();
   map.once('load', () => { mapLoaded = true; });
   let G = null; // gita corrente
-  let limitGrade = 3;
+  let limitMode = 'auto'; // 'auto' = dal bollettino; oppure 2, 3, 4 scelto a mano
+  let avDay = 0; // 0 = oggi, 1 = domani
   let cursor = null; // indice del campione evidenziato
   let cursorMarker = null, startMarker = null, endMarker = null;
 
@@ -116,14 +121,50 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (G !== mine) return;
     drawOnMap();
     render();
+    loadAvalanche(mine);
   }
+
+  // ---------- Bollettino valanghe ----------
+  async function loadAvalanche(mine) {
+    mine.av = { status: 'loading' };
+    render();
+    const e = mine.ele;
+    let k = 0;
+    e.forEach((v, i) => { if (Number.isFinite(v) && (!Number.isFinite(e[k]) || v > e[k])) k = i; });
+    const p = mine.s[k];
+    const day = romeDate(new Date(), avDay);
+    try {
+      const r = await bulletinForPoint(p.lat, p.lon, { day });
+      if (G !== mine) return;
+      mine.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone, day } : { status: 'ok', ...r };
+    } catch (err) {
+      if (G !== mine) return;
+      mine.av = { status: 'error' };
+    }
+    computeAv();
+    drawOnMap();
+    render();
+  }
+  function computeAv() {
+    const a = G.av;
+    G.avc = a?.status === 'ok' ? applyToTrack(a.bulletin, G.ele, G.slope, G.aspect, 30) : null;
+  }
+  // Soglia di pendenza per punto (automatica) o unica (scelta a mano).
+  function limits() {
+    if (limitMode !== 'auto') return MUNTER[limitMode];
+    if (!G.avc) return MUNTER[3];
+    return G.avc.grade.map((g) => munterFor(g ?? 3));
+  }
+  const autoOn = () => limitMode === 'auto' && !!G.avc;
 
   // ---------- Sulla mappa ----------
   const SEG_COLORS = ['#1fbf5f', '#1fbf5f', '#1fbf5f', '#f5e400', '#f39200', '#e30613', '#a64ca6'];
   function ensureLayers() {
     if (map.getSource('gita')) return;
     map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('gita-warn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'gita-warn', type: 'line', source: 'gita-warn', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.9, 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
     map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.95 } });
     map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1fbf5f', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
     map.addLayer({
@@ -148,6 +189,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
           if (b >= 3) feats.push({ type: 'Feature', properties: { b }, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         }
       }
+      const warn = [];
+      if (G?.avc) {
+        for (let i = 0; i < coords.length - 1; i++) {
+          if (G.avc.hit[i].length || G.avc.hit[i + 1].length) warn.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
+        }
+      }
+      map.getSource('gita-warn').setData({ type: 'FeatureCollection', features: warn });
       map.getSource('gita-seg').setData({ type: 'FeatureCollection', features: feats });
       for (const m of [startMarker, endMarker]) m?.remove();
       startMarker = endMarker = null;
@@ -215,12 +263,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
 
   function analysisHtml() {
     const km = kmPerBand(G.slope, G.d);
-    const limit = MUNTER[limitGrade];
-    const secs = sections(G.slope, G.d, G.ele, limit);
+    const lim = limits();
+    const secs = sections(G.slope, G.d, G.ele, lim);
     const bins = aspectBins(G.slope, G.aspect, G.d, 30);
     const binsMax = Math.max(...bins);
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
     return `
+      ${bulletinHtml()}
       <h3>Analisi</h3>
       <div class="gita-grid">
         ${BANDS.slice(3).map((b, i) => `<div class="gita-km"><i style="background:${b.color}"></i><span>${b.label}</span><b>${km[i + 3].toFixed(2).replace('.', ',')} km</b></div>`).join('')}
@@ -228,14 +277,16 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       <p class="gita-sub">${steep > 0 ? `${steep.toFixed(2).replace('.', ',')} km su ${(G.total / 1000).toFixed(2).replace('.', ',')} sopra i 30° (pendenza del terreno, non della traccia).` : 'Nessun tratto sopra i 30°.'}</p>
       <h4>Riduzione elementare (Munter)</h4>
       <div class="chips" role="group" aria-label="Grado di pericolo">
-        ${[2, 3, 4].map((g) => `<button type="button" class="chip" data-grade="${g}" aria-pressed="${g === limitGrade}">Grado ${g} · ≥${MUNTER[g]}°</button>`).join('')}
+        <button type="button" class="chip" data-grade="auto" aria-pressed="${limitMode === 'auto'}">Auto${G.avc ? '' : ' (grado 3)'}</button>
+        ${[2, 3, 4].map((g) => `<button type="button" class="chip" data-grade="${g}" aria-pressed="${g === limitMode}">Grado ${g} · ≥${MUNTER[g]}°</button>`).join('')}
       </div>
+      <p class="gita-sub">${autoOn() ? 'La soglia segue il grado del bollettino alla quota di ogni punto (35° dove è 3 Marcato, 30° dove è 4 Forte…).' : limitMode === 'auto' ? 'Senza bollettino si usa il grado 3: scegli tu il grado se serve.' : 'Soglia scelta a mano.'}</p>
       ${secs.length ? `<ul class="gita-secs">${secs.map((s, i) => `
         <li><button type="button" data-sec="${i}">
           <b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>
-          <span>${fmtM(s.len)} · max ${Math.round(s.max)}° · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m` : ''}</span>
+          <span>${fmtM(s.len)} · max ${Math.round(s.max)}° · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m` : ''}${autoOn() ? ` · soglia ${Math.round(Math.min(...lim.slice(s.i0, s.i1 + 1)))}°` : ''}</span>
         </button></li>`).join('')}</ul>`
-        : `<p class="gita-sub">Nessun tratto lungo almeno 30 m sopra i ${limit}°.</p>`}
+        : `<p class="gita-sub">Nessun tratto lungo almeno 30 m sopra la soglia.</p>`}
       <h4>Esposizione dei pendii sopra 30°</h4>
       ${binsMax > 0 ? `<div class="gita-aspect" role="img" aria-label="Esposizione">${bins.map((v, i) => `
         <div><u style="height:${Math.max(3, (v / binsMax) * 100)}%"></u><span>${SECTORS[i]}</span><em>${Math.round(v)} m</em></div>`).join('')}</div>`
@@ -243,12 +294,56 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       <p class="gita-note">Calcolato dal rilievo Mapterhorn (LiDAR dove c'è). Strumento di aiuto: non sostituisce il bollettino valanghe né la valutazione sul posto.</p>`;
   }
 
+  function warnSections() {
+    if (!G.avc) return [];
+    const flag = G.avc.hit.map((h) => (h.length ? 1 : 0));
+    return sections(flag, G.d, G.ele, 1, 30, 25).map((s) => {
+      const ks = new Set();
+      for (let i = s.i0; i <= s.i1; i++) G.avc.hit[i]?.forEach((k) => ks.add(k));
+      return { ...s, ks: [...ks] };
+    });
+  }
+  function bulletinHtml() {
+    const a = G.av;
+    const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-day="${n}" aria-pressed="${n === avDay}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
+    let h = '<h3>Bollettino valanghe</h3>';
+    if (!a || a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>' + dayBtns;
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS per questa zona (fuori dai paesi coperti): scegli tu il grado.</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Non riesco a scaricare il bollettino (rete o fonte non raggiungibile). Scegli tu il grado.</p>${dayBtns}`;
+    if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? a.zone.name : a.zone.id)} non ancora pubblicato per ${avDay ? 'domani' : 'oggi'}.</p>${dayBtns}`;
+    const b = a.bulletin;
+    const zoneName = b.zoneName || a.zone.name || a.zone.id;
+    const badge = (r) => { const c = DANGER_COLORS[r.level] || ['#2a4a3a', '#fff']; return `<i class="av-lvl" style="background:${c[0]};color:${c[1]}">${r.level ?? '–'}${esc(r.sub || '')}</i>`; };
+    const rows = b.periods.map((p) => `
+      ${b.periods.length > 1 ? `<p class="gita-sub av-per">${esc(p.label)}</p>` : ''}
+      ${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
+    const probs = G.avc?.problems || [];
+    h += `${dayBtns}
+      <p class="gita-sub"><b>${esc(zoneLabel(zoneName))}</b> · ${esc(a.day)}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>
+      ${rows}
+      ${b.headline[0] ? `<p class="gita-sub">${esc(b.headline[0])}</p>` : ''}
+      ${probs.length ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${probs.map((p) => `<li><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>` : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>'}`;
+    const w = warnSections();
+    if (probs.length) {
+      h += `<h4><i class="av-key"></i>Tratti sui pendii segnalati</h4>`;
+      h += w.length
+        ? `<p class="gita-sub">Tratti con pendenza ≥30° su esposizione e quota dei problemi (evidenziati in blu scuro sulla mappa).</p><ul class="gita-secs">${w.map((s, i) => `
+          <li><button type="button" data-warn="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>
+          <span>${fmtM(s.len)} · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m · ` : ''}${s.ks.map((k) => esc(probs[k].label)).join(', ')}</span></button></li>`).join('')}</ul>`
+        : '<p class="gita-sub">Nessun tratto della traccia cade sui pendii segnalati.</p>';
+    }
+    h += `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0), pubblicato ${b.publicationTime ? esc(new Date(b.publicationTime).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) : ''}. Quota del limite del bosco stimata a 2000 m. Controlla sempre il bollettino completo.</p>`;
+    return h;
+  }
+
   function bindAnalysis() {
-    body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitGrade = +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
+    body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitMode = b.dataset.grade === 'auto' ? 'auto' : +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
+    body.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { avDay = +b.dataset.day; loadAvalanche(G); }));
     if (G.terrain !== 'ok') return;
-    const secs = sections(G.slope, G.d, G.ele, MUNTER[limitGrade]);
-    body.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => {
-      const s = secs[+b.dataset.sec];
+    const secs = sections(G.slope, G.d, G.ele, limits());
+    const warns = warnSections();
+    body.querySelectorAll('[data-sec], [data-warn]').forEach((b) => b.addEventListener('click', () => {
+      const s = b.dataset.warn != null ? warns[+b.dataset.warn] : secs[+b.dataset.sec];
       const part = G.s.slice(s.i0, s.i1 + 1);
       const bb = part.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
       map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { ...fitPadding(), top: 90 }, maxZoom: 16, duration: 700 });
@@ -280,6 +375,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       paths[b] += `M${x(G.d[last]).toFixed(1)} ${base}V${y(G.ele[last]).toFixed(1)}L${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}V${base}Z`;
       last = i;
     }
+    let warnBars = '';
+    if (G.avc) {
+      for (let i = 0; i < G.s.length - 1; i++) {
+        if (G.avc.hit[i].length) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 5}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}"/>`;
+      }
+    }
     const nice = [0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => G.total / 1000 / s <= 6) || 50;
     let ticks = '';
     for (let k = 0; k * nice * 1000 <= G.total; k++) {
@@ -291,6 +392,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       `<text x="${L - 4}" y="${y(hi - pad) + 4}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(hi - pad)}</text>
        <text x="${L - 4}" y="${y(lo + pad) + 3}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(lo + pad)}</text>
        <line x1="${L}" x2="${W - Rr}" y1="${base}" y2="${base}" stroke="#23503a"/>${ticks}
+       ${warnBars}
        <line id="gita-cur" x1="0" x2="0" y1="${T}" y2="${base}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
     geo = { x, W, L, Rr };
     const pr = $('gita-profile');

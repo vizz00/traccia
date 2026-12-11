@@ -76,7 +76,9 @@ export function bandOf(deg) {
 }
 
 // Riduzione elementare di Munter: limite di pendenza secondo il grado di pericolo.
-export const MUNTER = { 2: 40, 3: 35, 4: 30 };
+// Grado 1: nessuna riduzione (40° come soglia minima); grado 5: da evitare, 30° per non lasciare vuoti.
+export const MUNTER = { 1: 40, 2: 40, 3: 35, 4: 30, 5: 30 };
+export const munterFor = (grade) => MUNTER[Math.min(5, Math.max(1, grade))];
 
 // Chilometri per fascia di pendenza. `slope` = gradi per campione.
 export function kmPerBand(slope, d) {
@@ -91,12 +93,12 @@ export function kmPerBand(slope, d) {
 }
 
 // Tratti con pendenza >= limit. Si uniscono i tratti separati da meno di `gap` m e si scartano
-// quelli più corti di `minLen` m. Ritorna [{ i0, i1, d0, d1, len, max, ele0, ele1 }].
+// quelli più corti di `minLen` m. `limit` è un numero oppure un array (una soglia per punto). Ritorna [{ i0, i1, d0, d1, len, max, ele0, ele1 }].
 export function sections(slope, d, ele, limit, minLen = 30, gap = 25) {
   const runs = [];
   let start = -1;
   for (let i = 0; i <= slope.length; i++) {
-    const on = i < slope.length && slope[i] >= limit;
+    const on = i < slope.length && slope[i] >= (Array.isArray(limit) ? limit[i] : limit);
     if (on && start < 0) start = i;
     if (!on && start >= 0) { runs.push([start, i - 1]); start = -1; }
   }
