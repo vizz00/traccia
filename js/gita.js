@@ -8,6 +8,7 @@ import { bulletinForPoint, applyToTrack, romeDate, zoneLabel } from './avalanche
 const STORE = 'traccia-gpx';
 const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
 const WARN = '#0b2a9c';
+const WIND = '#00c2d1'; // ciano: si vede anche quando i tratti coincidono con quelli del bollettino
 const TERRAIN_Z = 14;
 const fmtKm = (m) => `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} km`;
 const fmtM = (m) => `${Math.round(m)} m`;
@@ -186,7 +187,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     map.addSource('gita-wind', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-warn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'gita-wind', type: 'line', source: 'gita-wind', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.8, 'line-dasharray': [1.2, 1], 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
+    map.addLayer({ id: 'gita-wind', type: 'line', source: 'gita-wind', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': WIND, 'line-opacity': 0.95, 'line-width': ['interpolate',['linear'],['zoom'],8,16,12,24,16,36] } });
     map.addLayer({ id: 'gita-warn', type: 'line', source: 'gita-warn', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.9, 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
     map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.95 } });
     map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1fbf5f', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
@@ -439,7 +440,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     }
     if (G.windc) {
       for (let i = 0; i < G.s.length - 1; i++) {
-        if (G.windc.on[i]) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 11}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}" opacity=".55"/>`;
+        if (G.windc.on[i]) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 11}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WIND}"/>`;
       }
     }
     const nice = [0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => G.total / 1000 / s <= 6) || 50;
