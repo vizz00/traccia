@@ -5,6 +5,14 @@ import { romeDate } from './avalanche.js';
 
 export const POLVERE_URL = 'https://vizz00.github.io/polvere/';
 export const polvereLink = (hash, text) => `<p class="ext-link"><a href="${POLVERE_URL}${hash}" target="_blank" rel="noopener">${text} ›</a></p>`;
+// Polvere apre la pagina "Aggiungi un posto" già sul punto (quote e nome si compilano da soli).
+export function polverePointHash(at) {
+  if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) return '';
+  const q = new URLSearchParams({ lat: at.lat.toFixed(4), lon: at.lon.toFixed(4) });
+  if (Number.isFinite(at.ele)) q.set('quota', String(Math.round(at.ele)));
+  if (at.name) q.set('nome', at.name);
+  return `#/aggiungi?${q}`;
+}
 
 const API = 'https://api.open-meteo.com/v1/forecast';
 const CACHE_KEY = 'traccia.weather.v1';
@@ -147,7 +155,7 @@ export function daysGrid(days) {
     <span class="wx-wind">${Number.isFinite(d.dir) ? `<i style="transform:rotate(${Math.round(d.dir + 180)}deg)">▲</i>` : ''}${n0(d.wind)}</span></div>`).join('')}</div>`;
 }
 
-export function weatherBody(w, ele) {
+export function weatherBody(w, ele, at = null) {
   const s = w.summary;
   let h = (s.days?.length ? daysGrid(s.days) : '') + `<div class="wx-top">
     <div><b>${cm(s.snow24)}</b><span>neve ultime 24 h</span></div>
@@ -158,5 +166,5 @@ export function weatherBody(w, ele) {
   if (s.rows.length) {
     h += `<table class="wx-table"><thead><tr><th>Oggi</th><th>°C</th><th>0 °C</th><th>vento</th><th>neve</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${String(r.h).padStart(2, '0')}:00</td><td>${n0(r.temp)}°</td><td>${n0(r.zt)} m</td><td>${n0(r.wind)} ${Number.isFinite(r.dir) ? dirName(r.dir) : ''}</td><td>${cm(r.snow)}</td></tr>`).join('')}</tbody></table>`;
   }
-  return h + polvereLink('', 'Previsioni a 10 giorni in Polvere') + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
+  return h + polvereLink(polverePointHash(at), 'Previsioni a 10 giorni in Polvere') + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
 }

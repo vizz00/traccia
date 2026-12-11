@@ -34,3 +34,9 @@ test('meteo: testo e url', () => {
   assert.match(weatherUrl(45.9, 7.7, 2900, 700), /elevation=2900/);
   assert.equal(parseWeather({ hourly: { time: [] } }, 700), null);
 });
+
+test('link a Polvere con il punto', async () => {
+  const { polverePointHash } = await import('../js/weather.js');
+  assert.equal(polverePointHash({ lat: 45.98, lon: 7.7343, ele: 2475.4, name: 'Cervinia' }), '#/aggiungi?lat=45.9800&lon=7.7343&quota=2475&nome=Cervinia');
+  assert.equal(polverePointHash(null), '');
+});

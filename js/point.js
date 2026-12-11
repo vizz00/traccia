@@ -1,7 +1,7 @@
 // Tocca un punto della mappa: quota, pendenza ed esposizione dal rilievo, bollettino valanghe della zona
 // (con i problemi che valgono per quel pendio) e meteo alla quota del punto.
 import { bulletinForPoint, dangerAt, inElevation, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
-import { weatherFor, weatherBody, polvereLink } from './weather.js';
+import { weatherFor, weatherBody } from './weather.js';
 
 const ASPECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const ASPECT_IT = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
@@ -89,7 +89,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     h += b.problems.length
       ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${b.problems.map((p) => `<li class="${applies(p) ? 'pt-applies' : ''}"><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''}${applies(p) ? ' <em>vale su questo pendio</em>' : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>`
       : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>';
-    return h + polvereLink('#/valanghe', 'Tutti i bollettini in Polvere') + `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0). Il bollettino vale per tutta la zona, non per il singolo pendio.</p>`;
+    return h + `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0). Il bollettino vale per tutta la zona, non per il singolo pendio.</p>`;
   }
 
   function weatherHtml() {
@@ -98,7 +98,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il meteo…</p>';
     if (w.status === 'noele') return h + '<p class="gita-sub">Quota del punto non disponibile (rilievo non raggiungibile): niente meteo.</p>';
     if (w.status === 'error') return h + '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>';
-    return h + weatherBody(w, P.ele);
+    return h + weatherBody(w, P.ele, { lat: P.lat, lon: P.lon, ele: P.ele });
   }
 
   function render() {

@@ -5,7 +5,7 @@ import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munte
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
-import { weatherFor, weatherBody, weatherSummaryText, polvereLink } from './weather.js';
+import { weatherFor, weatherBody, weatherSummaryText } from './weather.js';
 import { bulletinForPoint, applyToTrack, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
@@ -194,12 +194,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (!e.length) return;
     const top = Math.max(...e);
     const k = mine.ele.findIndex((v) => v === top);
-    mine.meteo = { status: 'loading', ele: top };
+    mine.meteo = { status: 'loading', ele: top, lat: mine.s[k].lat, lon: mine.s[k].lon };
     render();
     try {
       const r = await weatherFor(mine.s[k].lat, mine.s[k].lon, top);
       if (G !== mine) return;
-      mine.meteo = { status: 'ok', ele: top, ...r };
+      mine.meteo = { status: 'ok', ele: top, lat: mine.s[k].lat, lon: mine.s[k].lon, ...r };
     } catch (err) {
       if (G !== mine) return;
       mine.meteo = { status: 'error', ele: top };
@@ -209,7 +209,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function meteoHtml() {
     const m = G.meteo;
     if (!m) return '';
-    const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>' : weatherBody(m, m.ele);
+    const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>' : weatherBody(m, m.ele, { lat: m.lat, lon: m.lon, ele: m.ele, name: G.name });
     const sum = m.status === 'ok' ? weatherSummaryText(m) : m.status === 'loading' ? '…' : 'non disponibile';
     return section('meteo', `Meteo a ${Math.round(m.ele)} m`, 'av-meteo', body, sum);
   }
@@ -508,7 +508,6 @@ export function initGita({ map, maplibregl, runJob, toast }) {
           <span>${fmtM(s.len)} · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m · ` : ''}${s.ks.map((k) => esc(probs[k].label)).join(', ')}</span></button></li>`).join('')}</ul>`
         : '<p class="gita-sub">Nessun tratto della traccia cade sui pendii segnalati.</p>';
     }
-    h += polvereLink('#/valanghe', 'Tutti i bollettini in Polvere');
     h += `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0), pubblicato ${b.publicationTime ? esc(new Date(b.publicationTime).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) : ''}. Quota del limite del bosco stimata a 2000 m. Controlla sempre il bollettino completo.</p>`;
     return h;
   }
