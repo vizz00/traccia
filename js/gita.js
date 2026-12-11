@@ -6,7 +6,7 @@ import { bulletinForPoint, applyToTrack, romeDate, zoneLabel } from './avalanche
 
 const STORE = 'traccia-gpx';
 const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
-const WARN = '#ff2d7a';
+const WARN = '#0b2a9c';
 const TERRAIN_Z = 14;
 const fmtKm = (m) => `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} km`;
 const fmtM = (m) => `${Math.round(m)} m`;
@@ -164,7 +164,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-warn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'gita-warn', type: 'line', source: 'gita-warn', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.75, 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
+    map.addLayer({ id: 'gita-warn', type: 'line', source: 'gita-warn', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.9, 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
     map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.95 } });
     map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1fbf5f', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
     map.addLayer({
@@ -327,7 +327,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (probs.length) {
       h += `<h4><i class="av-key"></i>Tratti sui pendii segnalati</h4>`;
       h += w.length
-        ? `<p class="gita-sub">Tratti con pendenza ≥30° su esposizione e quota dei problemi (evidenziati in rosa sulla mappa).</p><ul class="gita-secs">${w.map((s, i) => `
+        ? `<p class="gita-sub">Tratti con pendenza ≥30° su esposizione e quota dei problemi (evidenziati in blu scuro sulla mappa).</p><ul class="gita-secs">${w.map((s, i) => `
           <li><button type="button" data-warn="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>
           <span>${fmtM(s.len)} · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m · ` : ''}${s.ks.map((k) => esc(probs[k].label)).join(', ')}</span></button></li>`).join('')}</ul>`
         : '<p class="gita-sub">Nessun tratto della traccia cade sui pendii segnalati.</p>';
