@@ -6,6 +6,7 @@ import {
 // rettangolo che contiene la Svizzera +15 km
 const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
+import { initGita } from './gita.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
 const STORE_KEY = 'traccia-settings';
@@ -245,6 +246,7 @@ function openPanel(open) {
 document.getElementById('btn-layers').addEventListener('click', () => openPanel(panel.hidden));
 document.getElementById('panel-close').addEventListener('click', () => openPanel(false));
 map.on('click', () => openPanel(false));
+map.on('click', () => { const s = document.getElementById('gpx-sheet'); if (s) s.hidden = true; });
 renderPanel();
 
 // ---------- Posizione ----------
@@ -324,6 +326,8 @@ function toast(msg) {
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
 window.addEventListener('offline', () => toast('Sei offline: vedi le zone già aperte prima.'));
+
+initGita({ map, maplibregl, runJob, toast });
 
 // ---------- App installabile / offline ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

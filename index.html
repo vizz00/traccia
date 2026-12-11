@@ -27,6 +27,9 @@
     <button id="btn-layers" class="map-btn" type="button" aria-label="Livelli della mappa" aria-expanded="false" aria-controls="layers-panel">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13 10 5.5L22 13"/><path d="m2 17.5 10 5.5 10-5.5" opacity=".55"/></svg>
     </button>
+    <button id="btn-gpx" class="map-btn" type="button" aria-label="Apri una gita GPX" aria-expanded="false" aria-controls="gpx-sheet">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.2 17.8C12 15 7 11 12 8.5c2-1 3.2-1.8 4-2.6"/></svg>
+    </button>
     <button id="btn-locate" class="map-btn" type="button" aria-label="La mia posizione">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg>
     </button>
@@ -48,6 +51,26 @@
     <h3>Livelli</h3>
     <ul id="overlay-list" class="overlays"></ul>
   </section>
+
+  <section id="gpx-sheet" class="sheet" hidden aria-label="Apri gita">
+    <div class="sheet-head">
+      <h2>Gita GPX</h2>
+      <button id="gpx-close" class="icon-btn" type="button" aria-label="Chiudi">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="note">Trascina un file GPX sulla mappa (sul computer), scegli un file da File/Download, oppure incolla un link. La traccia, il profilo colorato per pendenza e l'analisi (tratti sopra 30°, 35°, 40° ed esposizioni) restano solo sul tuo dispositivo.</p>
+    <button id="gpx-pick" class="primary" type="button">Scegli un file GPX</button>
+    <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
+    <form id="gpx-url-form" class="url-row">
+      <input id="gpx-url" type="url" inputmode="url" placeholder="oppure incolla un link al GPX" aria-label="Link al file GPX">
+      <button type="submit" class="chip">Apri</button>
+    </form>
+  </section>
+
+  <section id="gita-card" class="gita" hidden aria-label="Gita"><div id="gita-body"></div></section>
+
+  <div id="drop-hint" class="drop-hint" hidden>Rilascia qui il file GPX</div>
 
   <div id="toast" class="toast" role="status" hidden></div>
 

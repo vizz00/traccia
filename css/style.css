@@ -145,3 +145,71 @@ body {
 .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); }
 .maplibregl-ctrl-attrib a { color: var(--muted); }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+/* ---------- Gita (GPX) ---------- */
+.primary {
+  width: 100%; margin-top: 14px; padding: 12px 14px;
+  border: 0; border-radius: 12px; background: var(--accent); color: var(--bg);
+  font: 700 16px/1 system-ui, sans-serif; cursor: pointer;
+}
+.url-row { display: flex; gap: 8px; margin-top: 12px; }
+.url-row input {
+  flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); font: 15px system-ui, sans-serif;
+}
+.url-row .chip { flex: none; }
+.gita-pin { width: 16px; height: 16px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .5); }
+.gita-start { background: #3ccf6e; }
+.gita-end { background: #e5484d; }
+.gita-cursor { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 3px rgb(11 31 22 / .6); pointer-events: none; }
+
+.gita {
+  position: fixed; z-index: 15; left: 0; right: 0; bottom: 0;
+  max-height: 58vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 30px rgb(0 0 0 / .35);
+}
+.gita[hidden] { display: none; }
+.gita.folded > #gita-body > :not(.gita-head):not(.gita-stats) { display: none; }
+.gita.folded #gita-fold svg { transform: rotate(180deg); }
+@media (min-width: 700px) {
+  .gita { left: 12px; right: auto; bottom: 12px; width: 460px; border: 1px solid var(--line); border-radius: var(--radius); max-height: calc(100vh - 70px); }
+}
+.gita-head { display: flex; align-items: center; gap: 4px; }
+.gita-head h2 { flex: 1; margin: 0; font: 800 20px/1.15 var(--display); letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gita-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 4px; }
+.gita-stats div { background: var(--card); border-radius: 10px; padding: 8px 6px; text-align: center; }
+.gita-stats b { display: block; font: 800 16px/1.1 var(--display); }
+.gita-stats span { font-size: 11px; color: var(--muted); }
+.gita-sub { margin: 6px 0; color: var(--muted); font-size: 13px; }
+.gita h3 { margin: 14px 0 6px; font: 700 13px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.gita h4 { margin: 14px 0 0; font: 700 14px/1.2 system-ui, sans-serif; }
+.gita .chips { margin-top: 8px; }
+.gita-profile { margin-top: 8px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.gita-profile svg { display: block; width: 100%; height: 150px; background: var(--bg-2); border-radius: 10px; }
+.gita-readout { min-height: 22px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.gita-readout b { color: var(--text); }
+.gita-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gita-km { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.gita-km i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.gita-km span { flex: 1; color: var(--muted); }
+.gita-secs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.gita-secs button {
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--text); font: 14px system-ui, sans-serif; cursor: pointer;
+}
+.gita-secs span { color: var(--muted); font-size: 12.5px; }
+.gita-aspect { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; height: 120px; margin-top: 10px; align-items: end; }
+.gita-aspect div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: 11px; }
+.gita-aspect u { display: block; width: 100%; background: var(--accent-2); border-radius: 4px 4px 0 0; text-decoration: none; }
+.gita-aspect span { margin-top: 4px; font-weight: 700; }
+.gita-aspect em { color: var(--muted); font-style: normal; font-size: 10px; }
+.gita-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 699px) {
+  .map-buttons { gap: 8px; }
+}
+.gita .chip{font-size:13px;padding:8px 4px}
+.drop-hint { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 3px dashed var(--accent); border-radius: 20px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text); font: 800 26px var(--display); pointer-events: none; }
+.drop-hint[hidden] { display: none; }
