@@ -31,7 +31,7 @@ body {
 /* Nome in alto a sinistra */
 .brand {
   position: fixed; z-index: 5;
-  top: calc(10px + env(safe-area-inset-top)); left: 12px;
+  top: calc(20px + env(safe-area-inset-top)); left: 12px;
   padding: 6px 12px 7px;
   font: 800 20px/1 var(--display); letter-spacing: -0.02em;
   color: var(--text);
@@ -45,7 +45,7 @@ body {
 /* Pulsanti sulla mappa: pochi, in colonna a destra */
 .map-buttons {
   position: fixed; z-index: 5;
-  top: calc(10px + env(safe-area-inset-top)); right: 12px;
+  top: calc(20px + env(safe-area-inset-top)); right: 12px;
   display: flex; flex-direction: column; gap: 10px;
 }
 .map-btn {
