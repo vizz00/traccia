@@ -16,6 +16,9 @@ export function initPoint({ map, maplibregl, runJob }) {
   map.on('click', (e) => {
     if (e.originalEvent?.target?.tagName !== 'CANVAS') return; // marker e pulsanti
     if (blocked()) return; // il tocco serve a chiudere il pannello
+    // Un itinerario sotto il dito ha il suo menu ("Apri come gita"): qui non si apre la scheda del punto.
+    const near = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
+    if (map.getLayer('ski-osm') && map.queryRenderedFeatures(near, { layers: ['ski-osm'] }).length) return;
     open(e.lngLat.lat, e.lngLat.lng);
   });
 
