@@ -2,6 +2,7 @@
 import { parseGPX } from './gpx.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
+import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
 import { bulletinForPoint, applyToTrack, romeDate, zoneLabel } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
@@ -122,6 +123,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     drawOnMap();
     render();
     loadAvalanche(mine);
+    loadWind(mine);
   }
 
   // ---------- Bollettino valanghe ----------
@@ -145,6 +147,25 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     drawOnMap();
     render();
   }
+  async function loadWind(mine) {
+    const e = mine.ele.filter(Number.isFinite);
+    if (!e.length || mine.terrain !== 'ok') { mine.wind = { status: 'none' }; return; }
+    const top = Math.max(...e);
+    let k = mine.ele.findIndex((v) => v === top);
+    mine.wind = { status: 'loading', ele: top };
+    render();
+    try {
+      const r = await windFor(mine.s[k].lat, mine.s[k].lon, top);
+      if (G !== mine) return;
+      mine.wind = { status: 'ok', ele: top, ...r };
+      mine.windc = windLoaded(r.summary, mine.ele, mine.slope, mine.aspect);
+    } catch (err) {
+      if (G !== mine) return;
+      mine.wind = { status: 'error', ele: top };
+    }
+    drawOnMap();
+    render();
+  }
   function computeAv() {
     const a = G.av;
     G.avc = a?.status === 'ok' ? applyToTrack(a.bulletin, G.ele, G.slope, G.aspect, 30) : null;
@@ -162,8 +183,10 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function ensureLayers() {
     if (map.getSource('gita')) return;
     map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('gita-wind', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-warn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'gita-wind', type: 'line', source: 'gita-wind', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.8, 'line-dasharray': [1.2, 1], 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
     map.addLayer({ id: 'gita-warn', type: 'line', source: 'gita-warn', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': WARN, 'line-opacity': 0.9, 'line-width': ['interpolate',['linear'],['zoom'],8,10,12,16,16,24] } });
     map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.95 } });
     map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1fbf5f', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
@@ -195,6 +218,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
           if (G.avc.hit[i].length || G.avc.hit[i + 1].length) warn.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         }
       }
+      const wind = [];
+      if (G?.windc) {
+        for (let i = 0; i < coords.length - 1; i++) {
+          if (G.windc.on[i] || G.windc.on[i + 1]) wind.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
+        }
+      }
+      map.getSource('gita-wind').setData({ type: 'FeatureCollection', features: wind });
       map.getSource('gita-warn').setData({ type: 'FeatureCollection', features: warn });
       map.getSource('gita-seg').setData({ type: 'FeatureCollection', features: feats });
       for (const m of [startMarker, endMarker]) m?.remove();
@@ -270,6 +300,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
     return `
       ${bulletinHtml()}
+      ${windHtml()}
       <h3>Analisi</h3>
       <div class="gita-grid">
         ${BANDS.slice(3).map((b, i) => `<div class="gita-km"><i style="background:${b.color}"></i><span>${b.label}</span><b>${km[i + 3].toFixed(2).replace('.', ',')} km</b></div>`).join('')}
@@ -302,6 +333,30 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       for (let i = s.i0; i <= s.i1; i++) G.avc.hit[i]?.forEach((k) => ks.add(k));
       return { ...s, ks: [...ks] };
     });
+  }
+  function windSections() {
+    if (!G.windc) return [];
+    return sections(G.windc.on, G.d, G.ele, 1, 30, 25).map((s) => ({ ...s, max: Math.max(...G.slope.slice(s.i0, s.i1 + 1).filter(Number.isFinite)) }));
+  }
+  const SECS8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  const SEC_FROM = { N: 'nord', NE: 'nord-est', E: 'est', SE: 'sud-est', S: 'sud', SO: 'sud-ovest', O: 'ovest', NO: 'nord-ovest' };
+  function windHtml() {
+    const w = G.wind;
+    if (!w || w.status === 'none') return '';
+    let h = '<h4><i class="av-key av-dash"></i>Accumuli da vento (stima)</h4>';
+    if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il vento degli ultimi 3 giorni…</p>';
+    if (w.status === 'error') return h + '<p class="gita-sub">Vento non disponibile (rete o fonte non raggiungibile).</p>';
+    const sm = w.summary;
+    const secs = windSections();
+    h += sm.total < 150
+      ? `<p class="gita-sub">Negli ultimi 3 giorni il vento in quota (circa ${Math.round(w.ele)} m) è stato debole: massimo ${Math.round(sm.max)} km/h, ${sm.strongHours} h sopra ${TRANSPORT_KMH} km/h. Nessun accumulo rilevante stimato.</p>`
+      : `<p class="gita-sub">Ultime 72 h a circa ${Math.round(w.ele)} m: vento prevalente da ${SEC_FROM[sm.from]}, massimo ${Math.round(sm.max)} km/h, ${sm.strongHours} h sopra ${TRANSPORT_KMH} km/h${w.stale ? ' (dati salvati, non aggiornati)' : ''}. Accumuli probabili sui pendii ≥30° rivolti a ${SEC_FROM[SECS8[(SECS8.indexOf(sm.from) + 4) % 8]]} (sottovento), sopra 1800 m.</p>`;
+    if (sm.total >= 150) {
+      h += secs.length
+        ? `<ul class="gita-secs">${secs.map((s, i) => `<li><button type="button" data-wind="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b><span>${fmtM(s.len)} · max ${Math.round(s.max)}° · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m` : ''}</span></button></li>`).join('')}</ul>`
+        : '<p class="gita-sub">Nessun tratto della traccia su pendii sottovento ≥30°.</p>';
+    }
+    return h + '<p class="gita-note">Vento del modello meteo, non misurato. Non vede creste, cornici né dove la neve si è davvero depositata.</p>';
   }
   function bulletinHtml() {
     const a = G.av;
@@ -342,8 +397,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (G.terrain !== 'ok') return;
     const secs = sections(G.slope, G.d, G.ele, limits());
     const warns = warnSections();
-    body.querySelectorAll('[data-sec], [data-warn]').forEach((b) => b.addEventListener('click', () => {
-      const s = b.dataset.warn != null ? warns[+b.dataset.warn] : secs[+b.dataset.sec];
+    const winds = windSections();
+    body.querySelectorAll('[data-sec], [data-warn], [data-wind]').forEach((b) => b.addEventListener('click', () => {
+      const s = b.dataset.wind != null ? winds[+b.dataset.wind] : b.dataset.warn != null ? warns[+b.dataset.warn] : secs[+b.dataset.sec];
       const part = G.s.slice(s.i0, s.i1 + 1);
       const bb = part.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
       map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { ...fitPadding(), top: 90 }, maxZoom: 16, duration: 700 });
@@ -379,6 +435,11 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (G.avc) {
       for (let i = 0; i < G.s.length - 1; i++) {
         if (G.avc.hit[i].length) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 5}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}"/>`;
+      }
+    }
+    if (G.windc) {
+      for (let i = 0; i < G.s.length - 1; i++) {
+        if (G.windc.on[i]) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 11}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}" opacity=".55"/>`;
       }
     }
     const nice = [0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => G.total / 1000 / s <= 6) || 50;
