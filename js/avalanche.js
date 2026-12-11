@@ -354,6 +354,8 @@ export async function getJsonFresh(url) {
 
 // ---------- il bollettino applicato alla traccia ----------
 
+export const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
+
 // Quota del limite del bosco: il bollettino non dà un numero, si stima 2000 m.
 const TREELINE = 2000;
 const bound = (v) => (v === 'treeline' ? TREELINE : Number(v));
