@@ -75,7 +75,7 @@ export const OVERLAYS = [
   {
     id: 'ski-osm',
     title: 'Itinerari OSM (fuori Svizzera)',
-    info: "Itinerari di scialpinismo mappati dalla comunità OpenStreetMap (Francia, Italia, Austria…): linee arancioni, tratteggiate dove il tratto è più difficile. Si scaricano quando guardi la zona (da zoom 10) e restano sul telefono 14 giorni. Non sono ufficiali: possono mancare o essere vecchi. In Svizzera usa il livello swisstopo.",
+    info: "Itinerari di scialpinismo mappati dalla comunità OpenStreetMap (Francia, Italia, Austria…): linee arancioni, tratteggiate dove il tratto è più difficile. Si scaricano quando guardi la zona (da zoom 11) e restano sul telefono 14 giorni. Non sono ufficiali: possono mancare o essere vecchi. In Svizzera usa il livello swisstopo.",
     kind: 'geojson',
     on: false,
     opacity: 0.9,
