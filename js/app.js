@@ -171,6 +171,30 @@ map.dragRotate.disable();
 map.keyboard.disableRotation();
 map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
 
+// Attribuzione chiusa (solo il pulsante "i") e sempre richiusa: non copre la scala.
+const closeAttrib = () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+map.once('load', closeAttrib);
+setTimeout(closeAttrib, 600);
+
+// Un solo pannello aperto alla volta: quando uno si apre, chiude gli altri.
+{
+  const ids = ['layers-panel', 'gpx-sheet', 'gita-card', 'point-card'];
+  const els = ids.map((id) => document.getElementById(id));
+  const obs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      const t = m.target;
+      if (t.hidden) continue;
+      for (const o of els) {
+        if (o === t || o.hidden) continue;
+        if (o.id === 'point-card') document.getElementById('point-close')?.click();
+        else if (o.id === 'layers-panel') openPanel(false);
+        else o.hidden = true;
+      }
+    }
+  });
+  els.forEach((e) => e && obs.observe(e, { attributes: true, attributeFilter: ['hidden'] }));
+}
+
 map.on('moveend', () => {
   const c = map.getCenter();
   settings.view = { center: [+c.lng.toFixed(5), +c.lat.toFixed(5)], zoom: +map.getZoom().toFixed(2), bearing: +map.getBearing().toFixed(1) };

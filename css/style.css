@@ -136,7 +136,7 @@ body {
 .toast[hidden] { display: none; }
 
 /* Controlli MapLibre nello stile dell'app */
-.maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
+.maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); z-index: 3; }
 .maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }
 .maplibregl-ctrl-scale {
   background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text);
