@@ -11,7 +11,7 @@ export function polverePointHash(at) {
   const q = new URLSearchParams({ lat: at.lat.toFixed(4), lon: at.lon.toFixed(4) });
   if (Number.isFinite(at.ele)) q.set('quota', String(Math.round(at.ele)));
   if (at.name) q.set('nome', at.name);
-  return `#/aggiungi?${q}`;
+  return `#/posto/punto?${q}`;
 }
 
 const API = 'https://api.open-meteo.com/v1/forecast';
