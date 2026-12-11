@@ -44,9 +44,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     e.preventDefault();
     if (urlInput.value.trim()) loadUrl(urlInput.value.trim());
   });
-  window.addEventListener('dragover', (e) => e.preventDefault());
+  const dropEl = $('drop-hint');
+  window.addEventListener('dragover', (e) => { e.preventDefault(); dropEl.hidden = false; });
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) dropEl.hidden = true; });
   window.addEventListener('drop', async (e) => {
     e.preventDefault();
+    dropEl.hidden = true;
     const f = e.dataTransfer?.files?.[0];
     if (f) loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
   });
@@ -121,8 +124,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (map.getSource('gita')) return;
     map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b1f16', 'line-width': 8, 'line-opacity': 0.85 } });
-    map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4.5 } });
+    map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b1f16', 'line-width': ['interpolate',['linear'],['zoom'],8,5,12,9,16,14], 'line-opacity': 0.9 } });
+    map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
     map.addLayer({
       id: 'gita-seg', type: 'line', source: 'gita-seg', layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ffffff'], 'line-width': 4.5 },

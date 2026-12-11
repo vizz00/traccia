@@ -59,7 +59,7 @@
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <p class="note">Scegli un file GPX da File/Download, oppure incolla un link. La traccia, il profilo colorato per pendenza e l'analisi (tratti sopra 30°, 35°, 40° ed esposizioni) restano solo sul tuo dispositivo.</p>
+    <p class="note">Trascina un file GPX sulla mappa (sul computer), scegli un file da File/Download, oppure incolla un link. La traccia, il profilo colorato per pendenza e l'analisi (tratti sopra 30°, 35°, 40° ed esposizioni) restano solo sul tuo dispositivo.</p>
     <button id="gpx-pick" class="primary" type="button">Scegli un file GPX</button>
     <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
     <form id="gpx-url-form" class="url-row">
@@ -69,6 +69,8 @@
   </section>
 
   <section id="gita-card" class="gita" hidden aria-label="Gita"><div id="gita-body"></div></section>
+
+  <div id="drop-hint" class="drop-hint" hidden>Rilascia qui il file GPX</div>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
