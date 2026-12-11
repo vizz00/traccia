@@ -7,6 +7,7 @@ import {
 const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
+import { initSkiRoutes } from './skiroutes.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
 const STORE_KEY = 'traccia-settings';
@@ -133,6 +134,10 @@ function buildStyle() {
     if (o.kind === 'raster') {
       sources[o.id] = { type: 'raster', tiles: o.tiles, tileSize: 256, minzoom: o.minzoom ?? 0, maxzoom: o.maxzoom, bounds: o.bounds, attribution: o.attribution };
       layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity } });
+    } else if (o.kind === 'geojson') {
+      sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© OpenStreetMap' };
+      layers.push({ id: `${o.id}-casing`, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 5, 'line-opacity': s.opacity } });
+      layers.push({ id: o.id, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f26b1d', 'line-width': 2.6, 'line-opacity': s.opacity, 'line-dasharray': ['case', ['in', ['get', 'difficulty'], ['literal', ['hard', 'extreme', 'expert', 'advanced', 'difficult']]], ['literal', [2, 1.5]], ['literal', [1, 0]]] } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -184,13 +189,14 @@ function setBase(id) {
 
 function setOverlayOn(o, on) {
   settings.overlays[o.id].on = on;
-  map.setLayoutProperty(o.id, 'visibility', on ? 'visible' : 'none');
+  for (const id of o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : [o.id]) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  if (o.kind === 'geojson' && on) skiRoutes.update();
   saveSettings();
 }
 
 function setOverlayOpacity(o, v) {
   settings.overlays[o.id].opacity = v;
-  map.setPaintProperty(o.id, 'raster-opacity', v);
+  if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
   saveSettings();
 }
 
@@ -248,6 +254,8 @@ document.getElementById('panel-close').addEventListener('click', () => openPanel
 map.on('click', () => openPanel(false));
 map.on('click', () => { const s = document.getElementById('gpx-sheet'); if (s) s.hidden = true; });
 renderPanel();
+const skiRoutes = initSkiRoutes({ map, box: CH_BOUNDS, toast });
+map.once('load', () => skiRoutes.update());
 
 // ---------- Posizione ----------
 const locBtn = document.getElementById('btn-locate');
