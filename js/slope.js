@@ -82,3 +82,30 @@ export function slopeFromHeights(h, size, z, y) {
 export function slopeImage(rgba, size, z, y) {
   return slopeFromHeights(heightsFromRgba(rgba, size), size, z, y);
 }
+
+// Quota, pendenza e esposizione in un punto di una tessera (px, py = pixel con decimali).
+// Pendenza col metodo di Horn; esposizione = direzione verso cui scende il pendio, gradi da nord in senso orario.
+export function terrainAt(h, size, z, y, px, py) {
+  const at = (x, yy) => h[Math.min(size - 1, Math.max(0, yy)) * size + Math.min(size - 1, Math.max(0, x))];
+  const col = Math.min(size - 1, Math.max(0, Math.floor(px)));
+  const row = Math.min(size - 1, Math.max(0, Math.floor(py)));
+  const cell = metersPerPixel(z, pixelLat(z, y, row, size), size);
+  const a = at(col - 1, row - 1), b = at(col, row - 1), c = at(col + 1, row - 1);
+  const d = at(col - 1, row), f = at(col + 1, row);
+  const g = at(col - 1, row + 1), hh = at(col, row + 1), k = at(col + 1, row + 1);
+  const dzdx = (c + 2 * f + k - (a + 2 * d + g)) / (8 * cell); // verso est
+  const dzdy = (g + 2 * hh + k - (a + 2 * b + c)) / (8 * cell); // verso sud
+  const slope = (Math.atan(Math.hypot(dzdx, dzdy)) * 180) / Math.PI;
+  const aspect = slope < 0.5 ? NaN : (((Math.atan2(-dzdx, dzdy) * 180) / Math.PI) + 360) % 360;
+  // quota: interpolazione bilineare tra i quattro pixel intorno
+  const fx = px - 0.5, fy = py - 0.5, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+  const ele = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+  return { ele, slope, aspect };
+}
+
+// Coordinate geografiche → posizione (con decimali) nella griglia di tessere di zoom z.
+export function lonLatToTile(lon, lat, z) {
+  const n = 2 ** z;
+  const s = Math.sin((lat * Math.PI) / 180);
+  return { x: ((lon + 180) / 360) * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
+}

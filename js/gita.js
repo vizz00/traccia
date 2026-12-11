@@ -1,0 +1,336 @@
+// Gita: apri un GPX, vedi la traccia sulla mappa, il profilo colorato per pendenza e l'analisi.
+import { parseGPX } from './gpx.js';
+import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
+
+const STORE = 'traccia-gpx';
+const TERRAIN_Z = 14;
+const fmtKm = (m) => `${(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',')} km`;
+const fmtM = (m) => `${Math.round(m)} m`;
+function fmtH(h) {
+  const mins = Math.round(h * 60);
+  return `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}`;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function initGita({ map, maplibregl, runJob, toast }) {
+  const $ = (id) => document.getElementById(id);
+  const openSheet = $('gpx-sheet'), card = $('gita-card'), body = $('gita-body');
+  const fileInput = $('gpx-file'), urlInput = $('gpx-url'), btn = $('btn-gpx');
+  let mapLoaded = map.loaded();
+  map.once('load', () => { mapLoaded = true; });
+  let G = null; // gita corrente
+  let limitGrade = 3;
+  let cursor = null; // indice del campione evidenziato
+  let cursorMarker = null, startMarker = null, endMarker = null;
+
+  // ---------- Apertura ----------
+  function showSheet(open) {
+    openSheet.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  }
+  btn.addEventListener('click', () => {
+    if (G && openSheet.hidden && card.hidden) { card.hidden = false; return; }
+    if (G && openSheet.hidden) { showSheet(true); return; }
+    showSheet(openSheet.hidden);
+  });
+  $('gpx-close').addEventListener('click', () => showSheet(false));
+  $('gpx-pick').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files[0];
+    fileInput.value = '';
+    if (f) loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
+  });
+  $('gpx-url-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (urlInput.value.trim()) loadUrl(urlInput.value.trim());
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (f) loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
+  });
+  async function loadUrl(url) {
+    try {
+      toast('Scarico il GPX…');
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      loadText(await res.text(), decodeURIComponent(url.split('/').pop().split('?')[0]).replace(/\.gpx$/i, ''), url);
+    } catch (err) {
+      toast('Non riesco a scaricare il link (il sito potrebbe non permetterlo). Scarica il file e aprilo da Foto/File.');
+    }
+  }
+
+  function loadText(text, fallbackName, persist = true) {
+    let gpx;
+    try { gpx = parseGPX(text); } catch (err) { return toast(err.message); }
+    showSheet(false);
+    if (persist) { try { localStorage.setItem(STORE, JSON.stringify({ text, name: fallbackName })); } catch { /* troppo grande */ } }
+    start(gpx, fallbackName);
+  }
+
+  function fitPadding() {
+    const wide = window.innerWidth >= 700;
+    return wide ? { top: 70, left: 500, right: 90, bottom: 60 } : { top: 70, left: 40, right: 80, bottom: Math.min(window.innerHeight * 0.55, 420) };
+  }
+
+  // ---------- Costruzione della gita ----------
+  async function start(gpx, fallbackName) {
+    const s = resample(gpx.points, 20);
+    const hasEle = s.filter((p) => Number.isFinite(p.ele)).length > s.length * 0.9;
+    const timed = gpx.points[0].time != null && gpx.points[gpx.points.length - 1].time != null;
+    G = {
+      name: gpx.name || fallbackName || 'Gita',
+      s, d: s.map((p) => p.d), total: s[s.length - 1].d,
+      gpxEle: hasEle ? smooth(s.map((p) => p.ele), 2) : null,
+      ele: hasEle ? smooth(s.map((p) => p.ele), 2) : s.map(() => NaN),
+      slope: s.map(() => NaN), aspect: s.map(() => NaN),
+      recorded: timed ? (gpx.points[gpx.points.length - 1].time - gpx.points[0].time) / 3600000 : null,
+      terrain: 'loading',
+    };
+    cursor = null;
+    drawOnMap();
+    render();
+    card.hidden = false;
+    const b = G.s.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: fitPadding(), duration: 800, maxZoom: 15 });
+    const mine = G;
+    try {
+      const pts = new Float64Array(G.s.length * 2);
+      G.s.forEach((p, i) => { pts[i * 2] = p.lon; pts[i * 2 + 1] = p.lat; });
+      const { data } = await runJob({ type: 'sample', z: TERRAIN_Z, pts });
+      if (G !== mine) return;
+      const f = new Float32Array(data);
+      const n = G.s.length;
+      const dem = Array.from({ length: n }, (_, i) => f[i * 3]);
+      G.slope = smooth(Array.from({ length: n }, (_, i) => f[i * 3 + 1]), 1);
+      G.aspect = Array.from({ length: n }, (_, i) => f[i * 3 + 2]);
+      if (!G.gpxEle && dem.some(Number.isFinite)) { G.ele = smooth(dem, 2); G.eleFromDem = true; }
+      G.terrain = G.slope.some(Number.isFinite) ? 'ok' : 'none';
+    } catch (err) {
+      if (G === mine) G.terrain = 'none';
+    }
+    if (G !== mine) return;
+    drawOnMap();
+    render();
+  }
+
+  // ---------- Sulla mappa ----------
+  const SEG_COLORS = ['#ffffff', '#ffffff', '#ffffff', '#f5e400', '#f39200', '#e30613', '#a64ca6'];
+  function ensureLayers() {
+    if (map.getSource('gita')) return;
+    map.addSource('gita', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('gita-seg', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'gita-casing', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b1f16', 'line-width': 8, 'line-opacity': 0.85 } });
+    map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4.5 } });
+    map.addLayer({
+      id: 'gita-seg', type: 'line', source: 'gita-seg', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ffffff'], 'line-width': 4.5 },
+    });
+  }
+  function dot(cls) {
+    const el = document.createElement('div');
+    el.className = cls;
+    return el;
+  }
+  function drawOnMap() {
+    const apply = () => {
+      ensureLayers();
+      const coords = G ? G.s.map((p) => [p.lon, p.lat]) : [];
+      map.getSource('gita').setData(G ? { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } : { type: 'FeatureCollection', features: [] });
+      const feats = [];
+      if (G && G.terrain === 'ok') {
+        for (let i = 0; i < coords.length - 1; i++) {
+          const b = bandOf(Math.max(G.slope[i] || 0, G.slope[i + 1] || 0));
+          if (b >= 3) feats.push({ type: 'Feature', properties: { b }, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
+        }
+      }
+      map.getSource('gita-seg').setData({ type: 'FeatureCollection', features: feats });
+      for (const m of [startMarker, endMarker]) m?.remove();
+      startMarker = endMarker = null;
+      if (G) {
+        startMarker = new maplibregl.Marker({ element: dot('gita-pin gita-start') }).setLngLat(coords[0]).addTo(map);
+        endMarker = new maplibregl.Marker({ element: dot('gita-pin gita-end') }).setLngLat(coords[coords.length - 1]).addTo(map);
+      }
+    };
+    if (mapLoaded) apply(); else map.once('load', apply);
+  }
+  function setCursor(i) {
+    cursor = i;
+    if (i == null) { cursorMarker?.remove(); cursorMarker = null; } else {
+      const p = G.s[i];
+      if (!cursorMarker) cursorMarker = new maplibregl.Marker({ element: dot('gita-cursor') }).setLngLat([p.lon, p.lat]).addTo(map);
+      else cursorMarker.setLngLat([p.lon, p.lat]);
+    }
+    updateReadout();
+  }
+
+  // ---------- Pannello ----------
+  const stats = () => {
+    const up = gainLoss(G.ele, 3);
+    const hours = estimateHours(G.total, up.up, up.down);
+    const e = G.ele.filter(Number.isFinite);
+    return { ...up, hours, min: Math.min(...e), max: Math.max(...e), hasEle: e.length > 0 };
+  };
+
+  function render() {
+    if (!G) { card.hidden = true; return; }
+    const st = stats();
+    const loading = G.terrain === 'loading';
+    let html = `
+      <div class="gita-head">
+        <h2>${esc(G.name)}</h2>
+        <button type="button" class="icon-btn" id="gita-fold" aria-label="Riduci" aria-expanded="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="gita-close" aria-label="Chiudi la gita">
+          <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="gita-stats">
+        <div><b>${fmtKm(G.total)}</b><span>distanza</span></div>
+        <div><b>${st.hasEle ? '+' + fmtM(st.up) : '–'}</b><span>salita</span></div>
+        <div><b>${st.hasEle ? (st.down >= 1 ? '−' : '') + fmtM(Math.abs(st.down)) : '–'}</b><span>discesa</span></div>
+        <div><b>${st.hasEle ? fmtH(st.hours) : '–'}</b><span>tempo stimato</span></div>
+      </div>
+      <p class="gita-sub">${st.hasEle ? `Quota ${fmtM(st.min)} – ${fmtM(st.max)}${G.eleFromDem ? ' (dal rilievo, il GPX non ha quote)' : ''}` : 'Il GPX non ha quote e il rilievo non è disponibile.'}${G.recorded ? ` · registrato: ${fmtH(G.recorded)}` : ''}</p>
+      <div class="gita-profile" id="gita-profile"><svg id="gita-svg" role="img" aria-label="Profilo altimetrico colorato per pendenza"></svg><div class="gita-readout" id="gita-readout">Scorri sul profilo per vedere quota e pendenza</div></div>`;
+    if (loading) html += '<p class="gita-sub">Calcolo le pendenze dal rilievo…</p>';
+    else if (G.terrain === 'none') html += '<p class="gita-sub">Pendenze non disponibili (rilievo non raggiungibile o fuori copertura). Riprova con la rete.</p>';
+    else html += analysisHtml();
+    body.innerHTML = html;
+    $('gita-close').addEventListener('click', clearGita);
+    const fold = $('gita-fold');
+    fold.addEventListener('click', () => {
+      const folded = card.classList.toggle('folded');
+      fold.setAttribute('aria-expanded', String(!folded));
+    });
+    drawProfile();
+    bindAnalysis();
+    updateReadout();
+  }
+
+  function analysisHtml() {
+    const km = kmPerBand(G.slope, G.d);
+    const limit = MUNTER[limitGrade];
+    const secs = sections(G.slope, G.d, G.ele, limit);
+    const bins = aspectBins(G.slope, G.aspect, G.d, 30);
+    const binsMax = Math.max(...bins);
+    const steep = km.slice(3).reduce((a, b) => a + b, 0);
+    return `
+      <h3>Analisi</h3>
+      <div class="gita-grid">
+        ${BANDS.slice(3).map((b, i) => `<div class="gita-km"><i style="background:${b.color}"></i><span>${b.label}</span><b>${km[i + 3].toFixed(2).replace('.', ',')} km</b></div>`).join('')}
+      </div>
+      <p class="gita-sub">${steep > 0 ? `${steep.toFixed(2).replace('.', ',')} km su ${(G.total / 1000).toFixed(2).replace('.', ',')} sopra i 30° (pendenza del terreno, non della traccia).` : 'Nessun tratto sopra i 30°.'}</p>
+      <h4>Riduzione elementare (Munter)</h4>
+      <div class="chips" role="group" aria-label="Grado di pericolo">
+        ${[2, 3, 4].map((g) => `<button type="button" class="chip" data-grade="${g}" aria-pressed="${g === limitGrade}">Grado ${g} · ≥${MUNTER[g]}°</button>`).join('')}
+      </div>
+      ${secs.length ? `<ul class="gita-secs">${secs.map((s, i) => `
+        <li><button type="button" data-sec="${i}">
+          <b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>
+          <span>${fmtM(s.len)} · max ${Math.round(s.max)}° · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m` : ''}</span>
+        </button></li>`).join('')}</ul>`
+        : `<p class="gita-sub">Nessun tratto lungo almeno 30 m sopra i ${limit}°.</p>`}
+      <h4>Esposizione dei pendii sopra 30°</h4>
+      ${binsMax > 0 ? `<div class="gita-aspect" role="img" aria-label="Esposizione">${bins.map((v, i) => `
+        <div><u style="height:${Math.max(3, (v / binsMax) * 100)}%"></u><span>${SECTORS[i]}</span><em>${Math.round(v)} m</em></div>`).join('')}</div>`
+        : '<p class="gita-sub">Nessun pendio sopra 30° lungo la traccia.</p>'}
+      <p class="gita-note">Calcolato dal rilievo Mapterhorn (LiDAR dove c'è). Strumento di aiuto: non sostituisce il bollettino valanghe né la valutazione sul posto.</p>`;
+  }
+
+  function bindAnalysis() {
+    body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitGrade = +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
+    if (G.terrain !== 'ok') return;
+    const secs = sections(G.slope, G.d, G.ele, MUNTER[limitGrade]);
+    body.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => {
+      const s = secs[+b.dataset.sec];
+      const part = G.s.slice(s.i0, s.i1 + 1);
+      const bb = part.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
+      map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { ...fitPadding(), top: 90 }, maxZoom: 16, duration: 700 });
+      setCursor(Math.round((s.i0 + s.i1) / 2));
+    }));
+  }
+
+  // Profilo: colonne colorate per fascia di pendenza.
+  let geo = null;
+  function drawProfile() {
+    const svg = $('gita-svg');
+    if (!svg) return;
+    const W = Math.max(260, svg.parentElement.clientWidth), H = 150, L = 38, Rr = 6, T = 8, B = 18;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W); svg.setAttribute('height', H);
+    const e = G.ele.filter(Number.isFinite);
+    if (!e.length) { svg.innerHTML = '<text x="10" y="40" fill="#9cbfa9" font-size="12">Nessuna quota disponibile</text>'; geo = null; return; }
+    let lo = Math.min(...e), hi = Math.max(...e);
+    if (hi - lo < 40) { const m = (hi + lo) / 2; lo = m - 20; hi = m + 20; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const x = (d) => L + (d / G.total) * (W - L - Rr);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const base = H - B;
+    const paths = BANDS.map(() => '');
+    let last = G.ele.findIndex(Number.isFinite);
+    for (let i = last + 1; i < G.s.length; i++) {
+      if (!Number.isFinite(G.ele[i])) continue;
+      const b = G.terrain === 'ok' ? Math.max(0, bandOf(Math.max(G.slope[last] || 0, G.slope[i] || 0))) : 1;
+      paths[b] += `M${x(G.d[last]).toFixed(1)} ${base}V${y(G.ele[last]).toFixed(1)}L${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}V${base}Z`;
+      last = i;
+    }
+    const nice = [0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => G.total / 1000 / s <= 6) || 50;
+    let ticks = '';
+    for (let k = 0; k * nice * 1000 <= G.total; k++) {
+      const tx = x(k * nice * 1000);
+      ticks += `<line x1="${tx}" x2="${tx}" y1="${base}" y2="${base + 4}" stroke="#9cbfa9"/><text x="${tx}" y="${H - 3}" fill="#9cbfa9" font-size="10" text-anchor="${k === 0 ? 'start' : 'middle'}">${k * nice}${k === 0 ? ' km' : ''}</text>`;
+    }
+    svg.innerHTML =
+      paths.map((d, i) => d ? `<path d="${d}" fill="${BANDS[i].color}" stroke="${BANDS[i].color}" stroke-width=".6" ${G.terrain === 'ok' ? '' : 'opacity=".55"'}/>` : '').join('') +
+      `<text x="${L - 4}" y="${y(hi - pad) + 4}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(hi - pad)}</text>
+       <text x="${L - 4}" y="${y(lo + pad) + 3}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(lo + pad)}</text>
+       <line x1="${L}" x2="${W - Rr}" y1="${base}" y2="${base}" stroke="#23503a"/>${ticks}
+       <line id="gita-cur" x1="0" x2="0" y1="${T}" y2="${base}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
+    geo = { x, W, L, Rr };
+    const pr = $('gita-profile');
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const px = (ev.clientX - r.left) * (W / r.width);
+      const d = Math.min(G.total, Math.max(0, ((px - L) / (W - L - Rr)) * G.total));
+      let i = Math.round((d / G.total) * (G.s.length - 1));
+      i = Math.min(G.s.length - 1, Math.max(0, i));
+      setCursor(i);
+    };
+    pr.onpointerdown = (ev) => { pr.setPointerCapture(ev.pointerId); move(ev); pr.onpointermove = move; };
+    pr.onpointerup = pr.onpointercancel = () => { pr.onpointermove = null; };
+  }
+  function updateReadout() {
+    const r = $('gita-readout'), cur = $('gita-cur');
+    if (!r) return;
+    if (cursor == null || !G) { r.textContent = 'Scorri sul profilo per vedere quota e pendenza'; if (cur) cur.setAttribute('visibility', 'hidden'); return; }
+    if (cur && geo) { const px = geo.x(G.d[cursor]); cur.setAttribute('x1', px); cur.setAttribute('x2', px); cur.setAttribute('visibility', 'visible'); }
+    const sl = G.slope[cursor], asp = G.aspect[cursor];
+    r.innerHTML = `<b>km ${(G.d[cursor] / 1000).toFixed(2).replace('.', ',')}</b>` +
+      (Number.isFinite(G.ele[cursor]) ? ` · ${Math.round(G.ele[cursor])} m` : '') +
+      (Number.isFinite(sl) ? ` · pendio ${Math.round(sl)}°${Number.isFinite(asp) ? ' ' + SECTORS[Math.round(asp / 45) % 8] : ''}` : '');
+  }
+  window.addEventListener('resize', () => { if (G && !card.hidden) drawProfile(); });
+
+  function clearGita() {
+    G = null; cursor = null;
+    cursorMarker?.remove(); cursorMarker = null;
+    drawOnMap();
+    card.hidden = true;
+    try { localStorage.removeItem(STORE); } catch { /* ok */ }
+  }
+
+  // ---------- Avvio: link ?gpx=… oppure ultima gita ----------
+  const q = new URLSearchParams(location.search).get('gpx');
+  if (q) loadUrl(q);
+  else {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      if (saved?.text) loadText(saved.text, saved.name, false);
+    } catch { /* niente */ }
+  }
+
+  return { loadText, loadUrl, clearGita, get state() { return G; } };
+}
