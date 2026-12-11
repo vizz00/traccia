@@ -3,8 +3,8 @@ import * as maplibregl from '../vendor/maplibre-gl.mjs';
 import {
   BASES, OVERLAYS, CH_BOUNDS, DEM_URL, CONTOUR_THRESHOLDS, mergeSettings, chUrl,
 } from './layers.js';
-// rettangolo che contiene la Svizzera +3 km
-const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.05, CH_BOUNDS[1] - 0.03, CH_BOUNDS[2] + 0.05, CH_BOUNDS[3] + 0.03];
+// rettangolo che contiene la Svizzera +15 km
+const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 

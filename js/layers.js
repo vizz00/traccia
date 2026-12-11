@@ -29,8 +29,9 @@ export function chUrl(protocolUrl) {
 
 // Mappe di base: se ne vede una alla volta. In Svizzera swisstopo (ritagliata sul confine),
 // fuori la mappa OSM disegnata dall'app (world: 'osm') o le foto aeree Esri.
-// Carte swisstopo: fino a zoom 15 coprono anche qualche km oltre confine (si ritagliano a +3 km e
-// poi si ingrandiscono); da zoom 16 la carta di dettaglio c'è solo in Svizzera (bianca fuori).
+// Carte swisstopo: fino a zoom 15 coprono anche parecchi km oltre confine (fin dove hanno dati:
+// le zone bianche vuote diventano trasparenti) e oltre si ingrandiscono; da zoom 16 la carta di
+// dettaglio c'è solo in Svizzera (bianca fuori).
 const swissMap = (layer) => [
   { tiles: [chTiles(layer, 'jpeg', 'wide')], maxzoom: 15 },
   { tiles: [chTiles(layer, 'jpeg', 'exact')], minzoom: 16, maxzoom: 18 },

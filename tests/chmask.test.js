@@ -12,8 +12,8 @@ test('tessere dentro, fuori e sul confine', () => {
   assert.equal(classifyTile(...tile(9.0, 45.0, 10)), 'out'); // Pianura
 });
 
-test('confine largo: Breuil-Cervinia è dentro i 3 km, Aosta no', () => {
+test('confine largo: Breuil-Cervinia è dentro, Ivrea no', () => {
   const t = (lon, lat, z) => [z, Math.floor(lonToTileX(lon, z)), Math.floor(latToTileY(lat, z))];
   assert.notEqual(classifyTile(...t(7.632, 45.96, 16), 256, RINGS.wide), 'out'); // Plateau Rosa lato IT
-  assert.equal(classifyTile(...t(7.32, 45.74, 14), 256, RINGS.wide), 'out');
+  assert.equal(classifyTile(...t(7.87, 45.47, 14), 256, RINGS.wide), 'out');
 });

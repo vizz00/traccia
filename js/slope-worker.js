@@ -85,11 +85,46 @@ async function slope({ z, x, y }) {
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
+// Carte swisstopo oltre confine: dove la carta non ha dati è tutta bianca. Si rende trasparente
+// ogni quadratino di BLOCK×BLOCK pixel completamente bianco, ma solo fuori dal confine svizzero
+// (dentro, il bianco è carta vera).
+const BLOCK = 16;
+const WHITE = 245;
+function clearEmptyBlocks(img, insideMask, size) {
+  const d = img.data;
+  for (let by = 0; by < size; by += BLOCK) {
+    for (let bx = 0; bx < size; bx += BLOCK) {
+      let blank = true;
+      for (let y = by; y < by + BLOCK && blank; y++) {
+        for (let x = bx; x < bx + BLOCK; x++) {
+          const i = (y * size + x) * 4;
+          if (d[i] < WHITE || d[i + 1] < WHITE || d[i + 2] < WHITE) { blank = false; break; }
+        }
+      }
+      if (!blank) continue;
+      for (let y = by; y < by + BLOCK; y++) {
+        for (let x = bx; x < bx + BLOCK; x++) {
+          const i = (y * size + x) * 4;
+          if (!insideMask[i + 3]) d[i + 3] = 0;
+        }
+      }
+    }
+  }
+}
+
+function fillRing(ctx, z, x, y, size, ring) {
+  ctx.beginPath();
+  ringInTile(z, x, y, size, ring).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+  ctx.closePath();
+  ctx.fill();
+}
+
 async function ch({ url, z, x, y, ring }) {
-  const r = RINGS[ring] || RINGS.exact;
-  const kind = classifyTile(z, x, y, 256, r);
+  const area = RINGS[ring] || RINGS.exact;
+  const kind = classifyTile(z, x, y, 256, area);
   if (kind === 'out') return empty();
-  if (kind === 'in') {
+  // tutta dentro la Svizzera vera: la tessera così com'è
+  if (classifyTile(z, x, y, 256, RINGS.exact) === 'in') {
     const res = await fetch(url);
     if (!res.ok) return empty();
     return res.arrayBuffer();
@@ -98,13 +133,19 @@ async function ch({ url, z, x, y, ring }) {
   if (!bmp) return empty();
   const size = bmp.width;
   const canvas = new OffscreenCanvas(size, size);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bmp, 0, 0);
+  // ritaglio sulla zona (confine esatto per foto e dettaglio, +15 km per le carte)
   ctx.globalCompositeOperation = 'destination-in';
-  ctx.beginPath();
-  ringInTile(z, x, y, size, r).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.fill();
+  fillRing(ctx, z, x, y, size, area);
+  ctx.globalCompositeOperation = 'source-over';
+  if (ring === 'wide') {
+    const m = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+    fillRing(m, z, x, y, size, RINGS.exact);
+    const img = ctx.getImageData(0, 0, size, size);
+    clearEmptyBlocks(img, m.getImageData(0, 0, size, size).data, size);
+    ctx.putImageData(img, 0, 0);
+  }
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
