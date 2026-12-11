@@ -7,8 +7,7 @@ import { CH_BOUNDS } from '../js/layers.js';
 test('celle: contengono il punto e il bordo è coerente', () => {
   const cells = cellsFor([7.6, 45.9, 7.8, 46.0]);
   assert.ok(cells.length >= 1);
-  const b = cellBounds(cells[0]);
-  assert.ok(b[0] <= 7.6 && b[2] >= 7.6 && b[1] <= 45.9 && b[3] >= 45.9);
+  assert.ok(cells.some((c) => { const b = cellBounds(c); return b[0] <= 7.6 && b[2] >= 7.6 && b[1] <= 45.9 && b[3] >= 45.9; }));
 });
 
 test('celle dentro la Svizzera si saltano', () => {

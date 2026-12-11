@@ -2,8 +2,9 @@
 // scaricati da Overpass per celle di mappa e tenuti in cache sul dispositivo.
 
 export const OVERPASS = 'https://overpass-api.de/api/interpreter';
-export const CELL_Z = 9; // celle ~ 75 km a queste latitudini
-export const MIN_ZOOM = 10;
+export const MIRRORS = [OVERPASS, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+export const CELL_Z = 11; // celle ~ 20 km: richieste leggere, non vanno in timeout
+export const MIN_ZOOM = 11;
 
 export function cellsFor(bounds, z = CELL_Z) {
   const n = 2 ** z;
@@ -30,7 +31,7 @@ export const insideBox = (b, box) => b[0] >= box[0] && b[1] >= box[1] && b[2] <=
 
 export function query(b) {
   const bb = `${b[1].toFixed(4)},${b[0].toFixed(4)},${b[3].toFixed(4)},${b[2].toFixed(4)}`;
-  return `[out:json][timeout:40];(way["piste:type"="skitour"](${bb});relation["piste:type"="skitour"](${bb}););out geom tags;`;
+  return `[out:json][timeout:25];(way["piste:type"="skitour"](${bb});relation["piste:type"="skitour"](${bb}););out geom tags;`;
 }
 
 // Elementi Overpass (con geometria) -> GeoJSON di linee.
@@ -42,7 +43,7 @@ export function toGeoJSON(elements) {
   };
   for (const el of elements || []) {
     const t = el.tags || {};
-    const props = { name: t.name || t.ref || '', difficulty: t['piste:difficulty'] || '' };
+    const props = { name: t.name || t.ref || '', difficulty: t['piste:difficulty'] || '', rid: el.type === 'relation' ? el.id : 0 };
     if (el.type === 'way') line(el.geometry, props);
     else if (el.type === 'relation') for (const m of el.members || []) if (m.type === 'way') line(m.geometry, props);
   }
@@ -72,14 +73,23 @@ export function initSkiRoutes({ map, id = 'ski-osm', box, toast }) {
       }
     } catch { /* senza cache */ }
     try {
-      const res = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(query(cellBounds(cell))), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const gj = toGeoJSON((await res.json()).elements);
+      let json = null, last = '';
+      for (const host of MIRRORS) {
+        try {
+          const res = await fetch(host, { method: 'POST', body: 'data=' + encodeURIComponent(query(cellBounds(cell))), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+          if (!res.ok) { last = `HTTP ${res.status}`; continue; }
+          const j = await res.json();
+          if (j.remark && !j.elements?.length) { last = 'timeout'; continue; }
+          json = j; break;
+        } catch (e) { last = String(e.message || e); }
+      }
+      if (!json) throw new Error(last);
+      const gj = toGeoJSON(json.elements);
       data.set(cell.key, gj.features);
       push();
       try { (await cache())?.put(url, new Response(JSON.stringify({ t: Date.now(), features: gj.features }))); } catch { /* ok */ }
-    } catch {
-      if (!failedToast) { failedToast = true; toast?.('Itinerari OpenStreetMap non raggiungibili ora.'); setTimeout(() => { failedToast = false; }, 60000); }
+    } catch (err) {
+      if (!failedToast) { failedToast = true; toast?.('Itinerari OpenStreetMap non raggiungibili ora (' + (err?.message || '?') + ').'); setTimeout(() => { failedToast = false; }, 60000); }
     }
   }
 
@@ -89,9 +99,17 @@ export function initSkiRoutes({ map, id = 'ski-osm', box, toast }) {
     for (const cell of cellsFor([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) {
       if (data.has(cell.key) || pending.has(cell.key) || insideBox(cellBounds(cell), box)) continue;
       pending.add(cell.key);
-      load(cell).finally(() => pending.delete(cell.key));
+      load(cell).finally(() => { pending.delete(cell.key); if (!pending.size) report(); });
     }
   }
+
+  // Dice com'è andata, così non resta il dubbio "non si vede niente".
+  function report() {
+    const b = map.getBounds();
+    const n = [...data.values()].flat().filter((f) => f.geometry.coordinates.some((c) => c[0] >= b.getWest() && c[0] <= b.getEast() && c[1] >= b.getSouth() && c[1] <= b.getNorth())).length;
+    toast?.(n ? `Itinerari OSM: ${n} tratti in questa zona.` : 'Itinerari OSM: nessun tratto mappato in questa zona (OpenStreetMap ne ha pochi: prova un\'altra valle).');
+  }
   map.on('moveend', update);
-  return { update };
+  map.once('load', update);
+  return { update, features: () => [...data.values()].flat() };
 }

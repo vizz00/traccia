@@ -240,3 +240,6 @@ body {
 .sec-body > h4:first-child { margin-top: 4px; }
 .av-key:empty.av-none { display: none; }
 
+
+.route-pop { display: flex; flex-direction: column; gap: 8px; min-width: 150px; font: 600 14px/1.2 system-ui, sans-serif; color: #0b1f16; }
+.route-pop button { border: 0; border-radius: 10px; padding: 9px 12px; background: #0b1f16; color: #a9d9b6; font: inherit; }
