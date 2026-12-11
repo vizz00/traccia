@@ -9,6 +9,7 @@ import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
 import { initPoint } from './point.js';
 import { initSkiRoutes } from './skiroutes.js';
+import { initOffline } from './offline.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
 const STORE_KEY = 'traccia-settings';
@@ -186,6 +187,7 @@ function setBase(id) {
   for (const [layer, on] of Object.entries(baseVisibility(id))) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none');
   for (const btn of baseRow.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.dataset.base === id));
   saveSettings();
+  offline?.refresh();
 }
 
 function setOverlayOn(o, on) {
@@ -193,6 +195,7 @@ function setOverlayOn(o, on) {
   for (const id of o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : [o.id]) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   if (o.kind === 'geojson' && on) skiRoutes.update();
   saveSettings();
+  offline?.refresh();
 }
 
 function setOverlayOpacity(o, v) {
@@ -334,10 +337,11 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
-window.addEventListener('offline', () => toast('Sei offline: vedi le zone già aperte prima.'));
+window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quelle già aperte prima.'));
 
 initGita({ map, maplibregl, runJob, toast });
 initPoint({ map, maplibregl, runJob });
+const offline = initOffline({ map, settings, toast });
 
 // ---------- App installabile / offline ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

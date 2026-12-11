@@ -265,3 +265,15 @@ body {
 .wx-snow { font-size: 12px; color: var(--muted); min-height: 20px; } .wx-snow strong { font: 800 18px var(--display); color: #6f8cff; }
 .wx-wind { font-size: 14px; color: var(--text); } .wx-wind i { display: inline-block; font-style: normal; font-size: 10px; margin-right: 4px; color: var(--muted); }
 .gita-head h2.pt-ele { font: 800 34px/1.05 var(--display); letter-spacing: -0.03em; }
+
+/* ---------- Mappe offline ---------- */
+#offline-box[hidden] { display: none; }
+#off-detail { margin-top: 10px; }
+.primary.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); margin-top: 8px; }
+.primary:disabled { opacity: .5; cursor: default; }
+#off-bar { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--accent); }
+.off-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.off-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.off-name { flex: 1 1 60%; text-align: left; background: none; border: 0; padding: 0; color: var(--text); font: 600 15px/1.3 system-ui, sans-serif; cursor: pointer; }
+.off-meta { order: 3; flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.off-del { flex: none; }
