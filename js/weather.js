@@ -3,6 +3,9 @@
 import { levelFor, windUrl } from './wind.js';
 import { romeDate } from './avalanche.js';
 
+export const POLVERE_URL = 'https://vizz00.github.io/polvere/';
+export const polvereLink = (hash, text) => `<p class="ext-link"><a href="${POLVERE_URL}${hash}" target="_blank" rel="noopener">${text} ›</a></p>`;
+
 const API = 'https://api.open-meteo.com/v1/forecast';
 const CACHE_KEY = 'traccia.weather.v1';
 const MAX_AGE_MS = 30 * 60 * 1000;
@@ -118,5 +121,5 @@ export function weatherBody(w, ele) {
     const t = s.tomorrow;
     h += `<p class="gita-sub">Domani: ${n0(t.tempMin)}…${n0(t.tempMax)}°C, zero termico ${n0(t.zt[0])}–${n0(t.zt[1])} m, vento fino a ${n0(t.wind)} km/h, neve ${cm(t.snow)}.</p>`;
   }
-  return h + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
+  return h + polvereLink('', 'Previsioni a 10 giorni e finestre di polvere in Polvere') + '<p class="gita-note">Modello meteo Open-Meteo alla quota indicata, non misurato. Vento a circa ' + (s.level === 850 ? 1500 : s.level === 800 ? 2000 : s.level === 750 ? 2500 : s.level === 700 ? 3000 : 4200) + ' m.</p>';
 }

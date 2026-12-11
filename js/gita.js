@@ -5,7 +5,7 @@ import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munte
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
-import { weatherFor, weatherBody, weatherSummaryText } from './weather.js';
+import { weatherFor, weatherBody, weatherSummaryText, polvereLink } from './weather.js';
 import { bulletinForPoint, applyToTrack, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
@@ -508,6 +508,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
           <span>${fmtM(s.len)} · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m · ` : ''}${s.ks.map((k) => esc(probs[k].label)).join(', ')}</span></button></li>`).join('')}</ul>`
         : '<p class="gita-sub">Nessun tratto della traccia cade sui pendii segnalati.</p>';
     }
+    h += polvereLink('#/valanghe', 'Tutti i bollettini in Polvere');
     h += `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0), pubblicato ${b.publicationTime ? esc(new Date(b.publicationTime).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) : ''}. Quota del limite del bosco stimata a 2000 m. Controlla sempre il bollettino completo.</p>`;
     return h;
   }
