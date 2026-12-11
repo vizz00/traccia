@@ -354,8 +354,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
     return `
       ${bulletinHtml()}
-      ${windHtml()}
-      ${terrainHtml()}
+      ${estimates()}
       <h3>Analisi</h3>
       <div class="gita-grid">
         ${BANDS.slice(3).map((b, i) => `<div class="gita-km"><i style="background:${b.color}"></i><span>${b.label}</span><b>${km[i + 3].toFixed(2).replace('.', ',')} km</b></div>`).join('')}
@@ -412,7 +411,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       ? `<p class="gita-sub">Tratti su una cresta con un lato ripido, o sotto una cresta (magenta a destra della traccia). ${w ? 'Solo dove il lato è sottovento rispetto al vento di questi giorni.' : 'Senza vento recente significativo: sono tutti i lati, non solo sottovento.'}</p><ul class="gita-secs">${hz.cor.map((s, i) => item(s, 'data-cor', i, ' · ' + (G.hz.cornice.slice(s.i0, s.i1 + 1).includes(1) ? 'sulla cresta: possibili cornici' : 'sotto una cresta: crollo di cornici'))).join('')}</ul>`
       : '<p class="gita-sub">Nessun tratto su creste o sotto creste con cornici probabili.</p>') + note;
     const n = (k) => (k ? `${k} ${k === 1 ? 'tratto' : 'tratti'}` : 'nessuno');
-    return section('trap', 'Terreno trappola (stima)', 'av-trap', trap, n(hz.trap.length)) + section('cor', 'Creste e cornici (stima)', 'av-cor', cor, n(hz.cor.length));
+    return section('trap', 'Terreno trappola', 'av-trap', trap, n(hz.trap.length)) + section('cor', 'Creste e cornici', 'av-cor', cor, n(hz.cor.length));
   }
   function windSections() {
     if (!G.windc) return [];
@@ -426,7 +425,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     let sum = '…';
     if (w.status === 'error') sum = 'non disponibile';
     else if (w.status === 'ok') sum = w.summary.total < 150 ? 'vento debole' : `da ${SEC_FROM[w.summary.from]} · ${windSections().length} tratti`;
-    return section('wind', 'Accumuli da vento (stima)', 'av-dash', windBody(), sum);
+    return section('wind', 'Accumuli da vento', 'av-dash', windBody(), sum);
   }
   function windBody() {
     const w = G.wind;
@@ -446,6 +445,11 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     return h + '<p class="gita-note">Vento del modello meteo, non misurato. Non vede creste, cornici né dove la neve si è davvero depositata.</p>';
   }
   // Il bollettino è un dato ufficiale, non una stima: sempre aperto e sempre disegnato.
+  // Le tre sezioni stimate, sotto un'unica intestazione.
+  function estimates() {
+    const html = windHtml() + terrainHtml();
+    return html ? `<h3>Stime</h3><p class="gita-sub">Calcolate dal vento del modello meteo e dal rilievo: non sono dati ufficiali.</p>${html}` : '';
+  }
   function bulletinHtml() {
     return '<h3>Bollettino valanghe</h3>' + bulletinBody();
   }
