@@ -50,6 +50,21 @@
     <p class="note">In Svizzera la mappa è swisstopo; fuori, OpenStreetMap con curve di livello e rilievo.</p>
     <h3>Livelli</h3>
     <ul id="overlay-list" class="overlays"></ul>
+    <div id="offline-box">
+      <h3>Mappe offline</h3>
+      <p class="note">Scarica una zona prima di partire: mappa di base scelta sopra, rilievo (3D, pendenze, profilo) e i livelli accesi. Poi funziona senza rete.</p>
+      <div id="off-detail" class="chips" role="group" aria-label="Dettaglio">
+        <button type="button" class="chip" data-z="15" aria-pressed="false">Normale</button>
+        <button type="button" class="chip" data-z="16" aria-pressed="true">Dettaglio</button>
+        <button type="button" class="chip" data-z="17" aria-pressed="false">Massimo</button>
+      </div>
+      <p id="off-est" class="note"></p>
+      <progress id="off-bar" hidden></progress>
+      <button id="off-go" class="primary" type="button">Scarica la zona visibile</button>
+      <button id="off-gita" class="primary secondary" type="button" hidden>Scarica la zona della gita</button>
+      <ul id="off-list" class="off-list"></ul>
+      <p id="off-usage" class="note"></p>
+    </div>
   </section>
 
   <section id="gpx-sheet" class="sheet" hidden aria-label="Apri gita">

@@ -17,8 +17,17 @@ export function archiveName(z, x, y) {
   return z <= 12 ? 'planet' : `6-${x >> (z - 6)}-${y >> (z - 6)}`;
 }
 
+// Chiave delle tessere di rilievo salvate nelle zone offline (offline.js).
+export const demKey = (z, x, y) => `https://dem.traccia.local/${z}/${x}/${y}`;
+
 // ArrayBuffer della tessera, oppure null se non c'è (fuori dalla zona ad alta risoluzione).
 export async function demTile(z, x, y, signal) {
+  if (typeof caches !== 'undefined') {
+    try {
+      const hit = await caches.match(demKey(z, x, y));
+      if (hit) return hit.headers.get('x-dem') === 'none' ? null : await hit.arrayBuffer();
+    } catch { /* niente cache: si va in rete */ }
+  }
   try {
     const r = await archive(archiveName(z, x, y)).getZxy(z, x, y, signal);
     return r?.data ?? null;
