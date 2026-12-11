@@ -142,4 +142,6 @@ body {
   background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text);
   border-color: var(--accent); font-size: 11px;
 }
-.maplibregl-ctrl-attrib.maplibregl-compact { background: rgb(255 255 255 / 0.75); }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib.maplibregl-compact { background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); }
+.maplibregl-ctrl-attrib a { color: var(--muted); }
+.maplibregl-ctrl-attrib-button { filter: invert(1); }

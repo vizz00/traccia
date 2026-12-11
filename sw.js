@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v1';
+const VERSION = 'v3';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -16,6 +16,11 @@ const SHELL = [
   'js/layers.js',
   'js/slope.js',
   'js/slope-worker.js',
+  'js/chmask.js',
+  'js/ch-border.js',
+  'js/osm-style.js',
+  'js/dem.js',
+  'vendor/pmtiles.mjs',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/maplibre-gl.css',
@@ -29,7 +34,7 @@ const SHELL = [
 
 const TILE_HOSTS = [
   'wmts.geo.admin.ch',
-  'tile.opentopomap.org', 'a.tile.opentopomap.org', 'b.tile.opentopomap.org', 'c.tile.opentopomap.org',
+  'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
 ];
@@ -102,7 +107,7 @@ async function shell(request) {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range')) return; // rilievo PMTiles: pezzi di file, non si salvano qui
   const url = new URL(req.url);
   if (TILE_HOSTS.includes(url.hostname)) event.respondWith(tile(req));
   else if (FONT_HOSTS.includes(url.hostname)) event.respondWith(font(req));

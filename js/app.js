@@ -1,8 +1,10 @@
 // traccia. — mappa per escursioni e scialpinismo.
 import * as maplibregl from '../vendor/maplibre-gl.mjs';
 import {
-  BASES, OVERLAYS, CH_BOUNDS, DEM_URL, DEM_MAXZOOM, CONTOUR_THRESHOLDS, mergeSettings,
+  BASES, OVERLAYS, CH_BOUNDS, DEM_URL, CONTOUR_THRESHOLDS, mergeSettings, chUrl,
 } from './layers.js';
+import { demTile, DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
+import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
 const STORE_KEY = 'traccia-settings';
 const ACCENT = '#a9d9b6';
@@ -21,7 +23,7 @@ function saveSettings() {
 }
 
 // ---------- Pendenze calcolate (in sottofondo) ----------
-const slopeWorkers = [0, 1].map(() => new Worker(new URL('./slope-worker.js', import.meta.url), { type: 'module' }));
+const slopeWorkers = [0, 1, 2].map(() => new Worker(new URL('./slope-worker.js', import.meta.url), { type: 'module' }));
 let nextId = 1, rr = 0;
 const pending = new Map();
 for (const w of slopeWorkers) {
@@ -32,15 +34,30 @@ for (const w of slopeWorkers) {
     if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve({ data: e.data.data });
   };
 }
-maplibregl.addProtocol('slope', (params) => {
-  // slope://z/x/y
-  const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
-  const url = DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+function runJob(job) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    slopeWorkers[rr++ % slopeWorkers.length].postMessage({ id, url, z, y });
+    slopeWorkers[rr++ % slopeWorkers.length].postMessage({ id, job });
   });
+}
+maplibregl.addProtocol('slope', (params) => {
+  // slope://z/x/y
+  const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
+  return runJob({ type: 'slope', z, x, y });
+});
+// Rilievo Mapterhorn per 3D e ombreggiatura
+maplibregl.addProtocol('dem', async (params, abort) => {
+  const [z, x, y] = params.url.replace('dem://', '').split('/').map(Number);
+  const data = await demTile(z, x, y, abort.signal);
+  if (!data) throw new Error(`rilievo mancante ${z}/${x}/${y}`);
+  return { data };
+});
+// swisstopo ritagliata sul confine svizzero
+maplibregl.addProtocol('ch', (params) => {
+  const t = chUrl(params.url);
+  if (!t) return Promise.reject(new Error('url ch non valido'));
+  return runJob({ type: 'ch', ...t });
 });
 
 // ---------- Curve di livello (maplibre-contour) ----------
@@ -50,54 +67,79 @@ const demSource = new window.mlcontour.DemSource({
 demSource.setupMaplibre(maplibregl);
 
 // ---------- Stile della mappa ----------
+// Ordine dal basso: mappa OSM (o foto Esri) + rilievo + curve, poi swisstopo ritagliata sulla
+// Svizzera (che copre tutto il resto lì dentro), poi i livelli, poi i nomi sulle foto aeree.
+const OSM_BASE_IDS = [];
+const SAT_LABEL_IDS = [];
+function baseVisibility(baseId) {
+  const isOsm = BASES.find((b) => b.id === baseId).world === 'osm';
+  const vis = {};
+  for (const id of OSM_BASE_IDS) vis[id] = isOsm;
+  for (const id of SAT_LABEL_IDS) vis[id] = !isOsm;
+  for (const b of BASES) {
+    if (b.world !== 'osm') vis[`${b.id}-world`] = b.id === baseId;
+    vis[`${b.id}-ch`] = b.id === baseId;
+  }
+  return vis;
+}
+
 function buildStyle() {
   const sources = {
-    dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAXZOOM },
-    'dem-hs': { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAXZOOM },
-    slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, minzoom: 9, maxzoom: 14 },
+    osm: OSM_SOURCE,
+    dem: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 12, attribution: DEM_ATTRIBUTION },
+    'dem-hs': { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 12 },
+    slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: DEM_TILE, minzoom: 11, maxzoom: 14 },
     contours: {
       type: 'vector',
       tiles: [demSource.contourProtocolUrl({ thresholds: CONTOUR_THRESHOLDS, contourLayer: 'contours', elevationKey: 'ele', levelKey: 'level' })],
       maxzoom: 15,
     },
   };
-  const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe6dc' } }];
+  const layers = [{ id: 'bg', type: 'background', paint: { 'background-color': '#f4f2ec' } }];
+  const osmBase = [
+    ...osmGround(),
+    { id: 'hillshade', type: 'hillshade', source: 'dem-hs', paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3d3a33', 'hillshade-highlight-color': 'rgba(255,255,255,0.5)', 'hillshade-accent-color': '#3d3a33' } },
+    {
+      id: 'contours', type: 'line', source: 'contours', 'source-layer': 'contours', minzoom: 10,
+      paint: { 'line-color': '#a0703f', 'line-opacity': ['match', ['get', 'level'], 1, 0.75, 0.45], 'line-width': ['match', ['get', 'level'], 1, 1.1, 0.55] },
+    },
+    ...osmLines(),
+    ...contourLabels('contours'),
+    ...osmLabels(),
+  ];
+  for (const l of osmBase) OSM_BASE_IDS.push(l.id);
+  const satLabels = osmLabels('sat', { onPhoto: true });
+  for (const l of satLabels) SAT_LABEL_IDS.push(l.id);
+
+  // foto aeree fuori dalla Svizzera (sotto tutto)
   for (const b of BASES) {
+    if (b.world === 'osm') continue;
     sources[`${b.id}-world`] = { type: 'raster', tiles: b.world.tiles, tileSize: 256, maxzoom: b.world.maxzoom, attribution: b.world.attribution };
-    sources[`${b.id}-ch`] = { type: 'raster', tiles: b.ch.tiles, tileSize: 256, maxzoom: b.ch.maxzoom, bounds: CH_BOUNDS, attribution: b.ch.attribution };
-    const vis = b.id === settings.base ? 'visible' : 'none';
-    layers.push({ id: `${b.id}-world`, type: 'raster', source: `${b.id}-world`, layout: { visibility: vis } });
-    layers.push({ id: `${b.id}-ch`, type: 'raster', source: `${b.id}-ch`, layout: { visibility: vis } });
+    layers.push({ id: `${b.id}-world`, type: 'raster', source: `${b.id}-world` });
+  }
+  layers.push(...osmBase);
+  for (const b of BASES) {
+    sources[`${b.id}-ch`] = { type: 'raster', tiles: b.ch.tiles, tileSize: 256, maxzoom: b.ch.maxzoom, bounds: CH_BOUNDS, attribution: '© swisstopo' };
+    layers.push({ id: `${b.id}-ch`, type: 'raster', source: `${b.id}-ch` });
   }
   for (const o of OVERLAYS) {
     const s = settings.overlays[o.id];
     const visibility = s.on ? 'visible' : 'none';
     if (o.kind === 'raster') {
-      sources[o.id] = { type: 'raster', tiles: o.tiles, tileSize: 256, maxzoom: o.maxzoom, bounds: o.bounds, attribution: o.attribution };
+      sources[o.id] = { type: 'raster', tiles: o.tiles, tileSize: 256, minzoom: o.minzoom ?? 0, maxzoom: o.maxzoom, bounds: o.bounds, attribution: o.attribution };
       layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity } });
     } else if (o.kind === 'slope') {
-      layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'nearest' } });
-    } else if (o.kind === 'hillshade') {
-      layers.push({
-        id: 'hillshade', type: 'hillshade', source: 'dem-hs', layout: { visibility },
-        paint: { 'hillshade-exaggeration': s.opacity, 'hillshade-shadow-color': '#0b1f16', 'hillshade-highlight-color': 'rgba(255,255,255,0.35)' },
-      });
-    } else if (o.kind === 'contours') {
-      layers.push({
-        id: 'contours', type: 'line', source: 'contours', 'source-layer': 'contours', layout: { visibility },
-        paint: {
-          'line-color': '#7a4a1e',
-          'line-opacity': s.opacity,
-          'line-width': ['match', ['get', 'level'], 1, 1.3, 0.6],
-        },
-      });
+      layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
   }
-  return { version: 8, sources, layers };
-}
+  layers.push(...satLabels);
 
-// Livelli MapLibre che appartengono a un livello dell'elenco.
-const layerIds = (id) => [id];
+  const vis = baseVisibility(settings.base);
+  for (const l of layers) {
+    if (l.id in vis) l.layout = { ...(l.layout || {}), visibility: vis[l.id] ? 'visible' : 'none' };
+  }
+  return { version: 8, glyphs: GLYPHS, sources, layers };
+}
 
 // ---------- Mappa ----------
 const map = new maplibregl.Map({
@@ -130,25 +172,20 @@ const overlayList = document.getElementById('overlay-list');
 
 function setBase(id) {
   settings.base = id;
-  for (const b of BASES) {
-    const vis = b.id === id ? 'visible' : 'none';
-    map.setLayoutProperty(`${b.id}-world`, 'visibility', vis);
-    map.setLayoutProperty(`${b.id}-ch`, 'visibility', vis);
-  }
+  for (const [layer, on] of Object.entries(baseVisibility(id))) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none');
   for (const btn of baseRow.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.dataset.base === id));
   saveSettings();
 }
 
 function setOverlayOn(o, on) {
   settings.overlays[o.id].on = on;
-  for (const l of layerIds(o.id)) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
+  map.setLayoutProperty(o.id, 'visibility', on ? 'visible' : 'none');
   saveSettings();
 }
 
 function setOverlayOpacity(o, v) {
   settings.overlays[o.id].opacity = v;
-  const prop = o.kind === 'hillshade' ? 'hillshade-exaggeration' : o.kind === 'contours' ? 'line-opacity' : 'raster-opacity';
-  for (const l of layerIds(o.id)) map.setPaintProperty(l, prop, v);
+  map.setPaintProperty(o.id, 'raster-opacity', v);
   saveSettings();
 }
 

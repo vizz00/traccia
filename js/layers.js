@@ -6,88 +6,57 @@ export const CH_BOUNDS = [5.95, 45.81, 10.5, 47.81];
 const SWISSTOPO = (layer, ext) =>
   `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${ext}`;
 
-// Rilievo (quote) di tutto il mondo, formato "terrarium". Serve per 3D, ombre, curve e pendenze.
+// Rilievo (quote) di tutto il mondo, formato "terrarium" (AWS, ~30 m): solo per le curve di livello.
+// 3D, ombre e pendenze usano Mapterhorn (dem.js).
 export const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-export const DEM_MAXZOOM = 15;
 
 export const TILE_HOSTS = [
   'wmts.geo.admin.ch',
-  'tile.opentopomap.org',
-  'a.tile.opentopomap.org',
-  'b.tile.opentopomap.org',
-  'c.tile.opentopomap.org',
+  'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
 ];
 
-// Mappe di base: se ne vede una alla volta. "ch" è disegnata sopra "world" solo in Svizzera.
+// Tessere swisstopo ritagliate sul confine svizzero (vedi chmask.js e slope-worker.js).
+export const chTiles = (layer, ext) => `ch://${layer}.${ext}/{z}/{x}/{y}`;
+export function chUrl(protocolUrl) {
+  const m = /^ch:\/\/([^/]+)\.(jpeg|png)\/(\d+)\/(\d+)\/(\d+)$/.exec(protocolUrl);
+  if (!m) return null;
+  const [, layer, ext, z, x, y] = m;
+  return { url: SWISSTOPO(layer, ext).replace('{z}', z).replace('{x}', x).replace('{y}', y), z: +z, x: +x, y: +y };
+}
+
+// Mappe di base: se ne vede una alla volta. In Svizzera swisstopo (ritagliata sul confine),
+// fuori la mappa OSM disegnata dall'app (world: 'osm') o le foto aeree Esri.
 export const BASES = [
+  { id: 'mappa', title: 'Mappa', world: 'osm', ch: { tiles: [chTiles('ch.swisstopo.pixelkarte-farbe', 'jpeg')], maxzoom: 18 } },
+  { id: 'inverno', title: 'Inverno', world: 'osm', ch: { tiles: [chTiles('ch.swisstopo.pixelkarte-farbe-winter', 'jpeg')], maxzoom: 18 } },
   {
-    id: 'mappa',
-    title: 'Mappa',
-    world: { tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'], maxzoom: 17, attribution: '© OpenStreetMap, SRTM · stile © OpenTopoMap (CC-BY-SA)' },
-    ch: { tiles: [SWISSTOPO('ch.swisstopo.pixelkarte-farbe', 'jpeg')], maxzoom: 18, attribution: '© swisstopo' },
-  },
-  {
-    id: 'inverno',
-    title: 'Inverno',
-    world: { tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'], maxzoom: 17, attribution: '© OpenStreetMap, SRTM · stile © OpenTopoMap (CC-BY-SA)' },
-    ch: { tiles: [SWISSTOPO('ch.swisstopo.pixelkarte-farbe-winter', 'jpeg')], maxzoom: 18, attribution: '© swisstopo' },
-  },
-  {
-    id: 'satellite',
-    title: 'Satellite',
-    world: { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], maxzoom: 18, attribution: 'Immagini © Esri, Maxar, Earthstar Geographics' },
-    ch: { tiles: [SWISSTOPO('ch.swisstopo.swissimage', 'jpeg')], maxzoom: 19, attribution: '© swisstopo' },
+    id: 'satellite', title: 'Satellite',
+    world: { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], maxzoom: 18, attribution: 'Foto © Esri, Maxar, Earthstar Geographics' },
+    ch: { tiles: [chTiles('ch.swisstopo.swissimage', 'jpeg')], maxzoom: 19 },
   },
 ];
 
 // Livelli sopra la mappa: ognuno con interruttore e opacità.
-// kind: raster (tessere già pronte), slope (pendenze calcolate dal rilievo),
-// contours (curve calcolate dal rilievo), hillshade (ombre dal rilievo).
+// Curve di livello e ombreggiatura non sono qui: le disegna l'app da sola fuori dalla Svizzera
+// (swisstopo le ha già).
 export const OVERLAYS = [
-  {
-    id: 'hillshade',
-    title: 'Ombreggiatura del rilievo',
-    info: "Ombre del rilievo: aiutano a leggere creste, canali e valli a colpo d'occhio.",
-    kind: 'hillshade',
-    on: false,
-    opacity: 0.45,
-  },
-  {
-    id: 'contours',
-    title: 'Curve di livello',
-    info: 'Curve fitte calcolate dal rilievo (fino a ogni 10 m da vicino), più marcate ogni 50 m. Funzionano ovunque.',
-    kind: 'contours',
-    on: false,
-    opacity: 0.7,
-  },
   {
     id: 'slope',
     title: 'Pendenze',
-    info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate ovunque dal rilievo (precisione ~30 m). Leggila insieme al bollettino valanghe.",
+    info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: ad alta precisione (LiDAR, ~3 m) in Svizzera e in gran parte delle Alpi, più grossolane altrove. Si vedono da vicino. Leggila insieme al bollettino valanghe.",
     kind: 'slope',
     on: false,
     opacity: 0.5,
   },
   {
-    id: 'slope-hd',
-    title: 'Pendenze HD (Svizzera)',
-    info: 'Pendenze sopra 30° di swisstopo, molto precise (modello del terreno a 2 m). Solo in Svizzera.',
-    kind: 'raster',
-    tiles: [SWISSTOPO('ch.swisstopo.hangneigung-ueber_30', 'png')],
-    maxzoom: 17,
-    bounds: CH_BOUNDS,
-    attribution: '© swisstopo',
-    on: false,
-    opacity: 0.55,
-  },
-  {
     id: 'ski-tour',
     title: 'Itinerari scialpinistici',
-    info: 'Itinerari di scialpinismo di swisstopo / CAS. Solo in Svizzera.',
+    info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
     kind: 'raster',
     tiles: [SWISSTOPO('ch.swisstopo-karto.skitouren', 'png')],
+    minzoom: 9,
     maxzoom: 17,
     bounds: CH_BOUNDS,
     attribution: '© swisstopo, CAS',
@@ -96,10 +65,11 @@ export const OVERLAYS = [
   },
   {
     id: 'paths',
-    title: 'Sentieri',
-    info: 'Sentieri escursionistici, alpini e di montagna di swisstopo. Solo in Svizzera.',
+    title: 'Sentieri evidenziati',
+    info: 'Sentieri escursionistici, alpini e di montagna di swisstopo, ben visibili sopra la mappa. Solo in Svizzera.',
     kind: 'raster',
     tiles: [SWISSTOPO('ch.swisstopo.swisstlm3d-wanderwege', 'png')],
+    minzoom: 10,
     maxzoom: 18,
     bounds: CH_BOUNDS,
     attribution: '© swisstopo',

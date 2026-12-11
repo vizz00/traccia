@@ -32,11 +32,35 @@ export function slopeColor(deg) {
   return null;
 }
 
-// rgba: Uint8ClampedArray dei pixel DEM. Restituisce un nuovo Uint8ClampedArray colorato.
-// Metodo di Horn sui 3×3 vicini; ai bordi si ripete l'ultimo pixel.
-export function slopeImage(rgba, size, z, y) {
+// Quote (Float32Array) dai pixel terrarium.
+export function heightsFromRgba(rgba, size) {
   const h = new Float32Array(size * size);
   for (let i = 0; i < size * size; i++) h[i] = terrariumHeight(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+  return h;
+}
+
+// Ritaglia un pezzo quadrato (sx, sy, lato n) di una griglia di quote e lo ingrandisce a "size"
+// con interpolazione bilineare (si interpolano le quote, non i colori).
+export function upsampleHeights(h, srcSize, sx, sy, n, size) {
+  const out = new Float32Array(size * size);
+  const at = (x, y) => h[Math.min(srcSize - 1, Math.max(0, y)) * srcSize + Math.min(srcSize - 1, Math.max(0, x))];
+  for (let row = 0; row < size; row++) {
+    const fy = sy + ((row + 0.5) * n) / size - 0.5;
+    const y0 = Math.floor(fy), ty = fy - y0;
+    for (let col = 0; col < size; col++) {
+      const fx = sx + ((col + 0.5) * n) / size - 0.5;
+      const x0 = Math.floor(fx), tx = fx - x0;
+      const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+      const bot = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+      out[row * size + col] = top * (1 - ty) + bot * ty;
+    }
+  }
+  return out;
+}
+
+// Quote → immagine colorata delle pendenze (Uint8ClampedArray RGBA).
+// Metodo di Horn sui 3×3 vicini; ai bordi si ripete l'ultimo pixel.
+export function slopeFromHeights(h, size, z, y) {
   const out = new Uint8ClampedArray(size * size * 4);
   const at = (x, yy) => h[Math.min(size - 1, Math.max(0, yy)) * size + Math.min(size - 1, Math.max(0, x))];
   for (let row = 0; row < size; row++) {
@@ -53,4 +77,8 @@ export function slopeImage(rgba, size, z, y) {
     }
   }
   return out;
+}
+
+export function slopeImage(rgba, size, z, y) {
+  return slopeFromHeights(heightsFromRgba(rgba, size), size, z, y);
 }

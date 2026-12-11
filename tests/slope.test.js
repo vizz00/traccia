@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { terrariumHeight, metersPerPixel, slopeColor, slopeImage, pixelLat } from '../js/slope.js';
+import { terrariumHeight, metersPerPixel, slopeColor, slopeImage, pixelLat, upsampleHeights } from '../js/slope.js';
 
 const encode = (h) => {
   const v = h + 32768;
@@ -45,4 +45,12 @@ test('piano a 20° resta trasparente, 33° giallo, 43° rosso', () => {
   assert.equal(slopeImage(plane(20, z, y), size, z, y)[center + 3], 0);
   assert.deepEqual([...slopeImage(plane(33, z, y), size, z, y).slice(center, center + 3)], [245, 228, 0]);
   assert.deepEqual([...slopeImage(plane(43, z, y), size, z, y).slice(center, center + 3)], [227, 6, 19]);
+});
+
+test('ingrandimento delle quote: un piano resta un piano', () => {
+  const src = 8, h = new Float32Array(src * src);
+  for (let y = 0; y < src; y++) for (let x = 0; x < src; x++) h[y * src + x] = 100 + 10 * x;
+  const up = upsampleHeights(h, src, 2, 2, 4, 8); // pezzo 4×4 ingrandito a 8×8
+  // al centro la pendenza in x è 10 m per pixel sorgente = 5 m per pixel nuovo
+  assert.ok(Math.abs(up[4 * 8 + 4] - up[4 * 8 + 3] - 5) < 1e-4);
 });
