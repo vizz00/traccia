@@ -128,7 +128,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     map.addLayer({ id: 'gita-line', type: 'line', source: 'gita', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] } });
     map.addLayer({
       id: 'gita-seg', type: 'line', source: 'gita-seg', layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ffffff'], 'line-width': 4.5 },
+      paint: { 'line-color': ['match', ['get', 'b'], 3, SEG_COLORS[3], 4, SEG_COLORS[4], 5, SEG_COLORS[5], 6, SEG_COLORS[6], '#ffffff'], 'line-width': ['interpolate',['linear'],['zoom'],8,3,12,5.5,16,8.5] },
     });
   }
   function dot(cls) {
