@@ -99,9 +99,17 @@ export function initSkiRoutes({ map, id = 'ski-osm', box, toast }) {
     for (const cell of cellsFor([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) {
       if (data.has(cell.key) || pending.has(cell.key) || insideBox(cellBounds(cell), box)) continue;
       pending.add(cell.key);
-      load(cell).finally(() => pending.delete(cell.key));
+      load(cell).finally(() => { pending.delete(cell.key); if (!pending.size) report(); });
     }
   }
+
+  // Dice com'è andata, così non resta il dubbio "non si vede niente".
+  function report() {
+    const b = map.getBounds();
+    const n = [...data.values()].flat().filter((f) => f.geometry.coordinates.some((c) => c[0] >= b.getWest() && c[0] <= b.getEast() && c[1] >= b.getSouth() && c[1] <= b.getNorth())).length;
+    toast?.(n ? `Itinerari OSM: ${n} tratti in questa zona.` : 'Itinerari OSM: nessun tratto mappato in questa zona (OpenStreetMap ne ha pochi: prova un\'altra valle).');
+  }
   map.on('moveend', update);
+  map.once('load', update);
   return { update, features: () => [...data.values()].flat() };
 }
