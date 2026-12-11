@@ -31,6 +31,19 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let G = null; // gita corrente
   let limitMode = 'auto'; // 'auto' = dal bollettino; oppure 2, 3, 4 scelto a mano
   let avDay = 0; // 0 = oggi, 1 = domani
+  // Sezioni a scomparsa: open = aperta, on = disegnata su mappa e profilo. Si ricordano.
+  const SEC_KEY = 'traccia-sections';
+  const SEC = { bull: { open: true, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
+  try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: sv[k].on !== false }); } catch { /* ok */ }
+  const saveSec = () => { try { localStorage.setItem(SEC_KEY, JSON.stringify(SEC)); } catch { /* ok */ } };
+  const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+  function section(key, title, cls, body, sum = '') {
+    const st = SEC[key];
+    return `<div class="sec${st.open ? ' open' : ''}"><div class="sec-head">
+      <button type="button" class="sec-toggle" data-sec-toggle="${key}" aria-expanded="${st.open}">${CHEV}<i class="av-key ${cls}"></i><span>${title}</span><em>${sum}</em></button>
+      <button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>
+    </div>${st.open ? `<div class="sec-body">${body}</div>` : ''}</div>`;
+  }
   let cursor = null; // indice del campione evidenziato
   let cursorMarker = null, startMarker = null, endMarker = null;
 
@@ -247,13 +260,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         }
       }
       const warn = [];
-      if (G?.avc) {
+      if (G?.avc && SEC.bull.on) {
         for (let i = 0; i < coords.length - 1; i++) {
           if (G.avc.hit[i].length || G.avc.hit[i + 1].length) warn.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         }
       }
       const wind = [];
-      if (G?.windc) {
+      if (G?.windc && SEC.wind.on) {
         for (let i = 0; i < coords.length - 1; i++) {
           if (G.windc.on[i] || G.windc.on[i + 1]) wind.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         }
@@ -263,8 +276,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         for (let i = 0; arr && i < coords.length - 1; i++) if (arr[i] || arr[i + 1]) f.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [coords[i], coords[i + 1]] } });
         return { type: 'FeatureCollection', features: f };
       };
-      map.getSource('gita-trap').setData(pairs(G?.hz && G.hz.trap.map((v, i) => v || G.hz.runout[i])));
-      map.getSource('gita-cor').setData(pairs(G?.hz?.cornice));
+      map.getSource('gita-trap').setData(pairs(G?.hz && SEC.trap.on && G.hz.trap.map((v, i) => v || G.hz.runout[i])));
+      map.getSource('gita-cor').setData(pairs(SEC.cor.on ? G?.hz?.cornice : null));
       map.getSource('gita-wind').setData({ type: 'FeatureCollection', features: wind });
       map.getSource('gita-warn').setData({ type: 'FeatureCollection', features: warn });
       map.getSource('gita-seg').setData({ type: 'FeatureCollection', features: feats });
@@ -384,21 +397,22 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function terrainHtml() {
     const r = G.risk;
     if (!r) return '';
-    let h = '<h4><i class="av-key av-trap"></i>Terreno trappola</h4>';
-    if (r.status === 'loading') return h + '<p class="gita-sub">Leggo il rilievo attorno alla traccia…</p>';
-    if (r.status === 'error' || !G.hz) return h + '<p class="gita-sub">Rilievo attorno alla traccia non disponibile.</p>';
+    const msg = (t) => `<p class="gita-sub">${t}</p>`;
+    if (r.status === 'loading') return section('trap', 'Terreno trappola', 'av-trap', msg('Leggo il rilievo attorno alla traccia…'), '…') + section('cor', 'Creste e cornici', 'av-cor', msg('Leggo il rilievo attorno alla traccia…'), '…');
+    if (r.status === 'error' || !G.hz) return section('trap', 'Terreno trappola', 'av-trap', msg('Rilievo attorno alla traccia non disponibile.')) + section('cor', 'Creste e cornici', 'av-cor', msg('Rilievo attorno alla traccia non disponibile.'));
     const hz = hazardSections();
     const item = (s, attr, i, extra) => `<li><button type="button" ${attr}="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b><span>${fmtM(s.len)}${Number.isFinite(s.ele0) ? ` · ${Math.round(s.ele0)}→${Math.round(s.ele1)} m` : ''}${extra}</span></button></li>`;
-    const kind = (s, arr) => { let a = 0, b = 0; for (let i = s.i0; i <= s.i1; i++) { a += G.hz.trap[i]; b += G.hz.runout[i]; } return a >= b ? 'canale o conca sotto pendii ripidi' : 'arrivo di valanghe sotto pendii ripidi'; };
-    h += hz.trap.length
+    const kind = (s) => { let a = 0, b = 0; for (let i = s.i0; i <= s.i1; i++) { a += G.hz.trap[i]; b += G.hz.runout[i]; } return a >= b ? 'canale o conca sotto pendii ripidi' : 'arrivo di valanghe sotto pendii ripidi'; };
+    const note = '<p class="gita-note">Stima dal rilievo (10 m, raggio 250 m): più affidabile dove c\'è il LiDAR. Non vede grandezza delle cornici, né canali stretti o rocce.</p>';
+    const trap = (hz.trap.length
       ? `<p class="gita-sub">Tratti in canale o conca, o dolci ai piedi di pendii ≥30°: una valanga qui si ferma e si accumula (arancio a sinistra della traccia).</p><ul class="gita-secs">${hz.trap.map((s, i) => item(s, 'data-trap', i, ' · ' + kind(s))).join('')}</ul>`
-      : '<p class="gita-sub">Nessun tratto in canale, conca o arrivo di valanghe.</p>';
-    h += '<h4><i class="av-key av-cor"></i>Creste e cornici</h4>';
+      : '<p class="gita-sub">Nessun tratto in canale, conca o arrivo di valanghe.</p>') + note;
     const w = G.wind?.status === 'ok' && G.wind.summary.total >= 150;
-    h += hz.cor.length
+    const cor = (hz.cor.length
       ? `<p class="gita-sub">Tratti su una cresta con un lato ripido, o sotto una cresta (magenta a destra della traccia). ${w ? 'Solo dove il lato è sottovento rispetto al vento di questi giorni.' : 'Senza vento recente significativo: sono tutti i lati, non solo sottovento.'}</p><ul class="gita-secs">${hz.cor.map((s, i) => item(s, 'data-cor', i, ' · ' + (G.hz.cornice.slice(s.i0, s.i1 + 1).includes(1) ? 'sulla cresta: possibili cornici' : 'sotto una cresta: crollo di cornici'))).join('')}</ul>`
-      : '<p class="gita-sub">Nessun tratto su creste o sotto creste con cornici probabili.</p>';
-    return h + '<p class="gita-note">Stima dal rilievo (10 m, raggio 250 m): più affidabile dove c\'è il LiDAR. Non vede grandezza delle cornici, né canali stretti o rocce.</p>';
+      : '<p class="gita-sub">Nessun tratto su creste o sotto creste con cornici probabili.</p>') + note;
+    const n = (k) => (k ? `${k} ${k === 1 ? 'tratto' : 'tratti'}` : 'nessuno');
+    return section('trap', 'Terreno trappola (stima)', 'av-trap', trap, n(hz.trap.length)) + section('cor', 'Creste e cornici (stima)', 'av-cor', cor, n(hz.cor.length));
   }
   function windSections() {
     if (!G.windc) return [];
@@ -409,7 +423,14 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function windHtml() {
     const w = G.wind;
     if (!w || w.status === 'none') return '';
-    let h = '<h4><i class="av-key av-dash"></i>Accumuli da vento (stima)</h4>';
+    let sum = '…';
+    if (w.status === 'error') sum = 'non disponibile';
+    else if (w.status === 'ok') sum = w.summary.total < 150 ? 'vento debole' : `da ${SEC_FROM[w.summary.from]} · ${windSections().length} tratti`;
+    return section('wind', 'Accumuli da vento (stima)', 'av-dash', windBody(), sum);
+  }
+  function windBody() {
+    const w = G.wind;
+    let h = '';
     if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il vento degli ultimi 3 giorni…</p>';
     if (w.status === 'error') return h + '<p class="gita-sub">Vento non disponibile (rete o fonte non raggiungibile).</p>';
     const sm = w.summary;
@@ -426,8 +447,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   }
   function bulletinHtml() {
     const a = G.av;
+    let sum = '…';
+    if (a?.status === 'ok') sum = `grado ${a.bulletin.max ?? '–'}`;
+    else if (a && a.status !== 'loading') sum = 'non disponibile';
+    return section('bull', 'Bollettino valanghe', '', bulletinBody(), sum);
+  }
+  function bulletinBody() {
+    const a = G.av;
     const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-day="${n}" aria-pressed="${n === avDay}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
-    let h = '<h3>Bollettino valanghe</h3>';
+    let h = '';
     if (!a || a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>' + dayBtns;
     if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS per questa zona (fuori dai paesi coperti): scegli tu il grado.</p>';
     if (a.status === 'error') return h + `<p class="gita-sub">Non riesco a scaricare il bollettino (rete o fonte non raggiungibile). Scegli tu il grado.</p>${dayBtns}`;
@@ -459,6 +487,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
 
   function bindAnalysis() {
     body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitMode = b.dataset.grade === 'auto' ? 'auto' : +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
+    body.querySelectorAll('[data-sec-toggle]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secToggle; SEC[k].open = !SEC[k].open; saveSec(); const y = body.scrollTop; render(); body.scrollTop = y; }));
+    body.querySelectorAll('[data-sec-on]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secOn; SEC[k].on = !SEC[k].on; saveSec(); const y = body.scrollTop; drawOnMap(); render(); body.scrollTop = y; }));
     body.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { avDay = +b.dataset.day; loadAvalanche(G); }));
     if (G.terrain !== 'ok') return;
     const secs = sections(G.slope, G.d, G.ele, limits());
@@ -499,12 +529,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       last = i;
     }
     let warnBars = '';
-    if (G.avc) {
+    if (G.avc && SEC.bull.on) {
       for (let i = 0; i < G.s.length - 1; i++) {
         if (G.avc.hit[i].length) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 5}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}"/>`;
       }
     }
-    if (G.windc) {
+    if (G.windc && SEC.wind.on) {
       for (let i = 0; i < G.s.length - 1; i++) {
         if (G.windc.on[i]) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 11}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WIND}"/>`;
       }
@@ -515,7 +545,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         for (let i = 0; i < G.s.length - 1; i++) if (arr[i]) o += `<rect x="${x(G.d[i]).toFixed(1)}" y="${y}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${color}"/>`;
         return o;
       };
-      warnBars += rowBars(G.hz.trap.map((v, i) => v || G.hz.runout[i]), base - 17, TRAP) + rowBars(G.hz.cornice, base - 23, CORN);
+      if (SEC.trap.on) warnBars += rowBars(G.hz.trap.map((v, i) => v || G.hz.runout[i]), base - 17, TRAP);
+      if (SEC.cor.on) warnBars += rowBars(G.hz.cornice, base - 23, CORN);
     }
     const nice = [0.5, 1, 2, 5, 10, 20, 25, 50].find((s) => G.total / 1000 / s <= 6) || 50;
     let ticks = '';
