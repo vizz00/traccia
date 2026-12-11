@@ -46,3 +46,12 @@ test('classifica: cornice solo se sottovento quando il vento è forte', () => {
   assert.equal(classifyHazards(r, [2500], [10], null).cornice[0], 1); // senza vento: possibili
   assert.equal(classifyHazards(r, [1500], [10], null).cornice[0], 0); // sotto 1800 m non conta
 });
+
+test('terreno trappola: soglie strette', () => {
+  const mk = (overH, overDist, concave) => { const r = new Float32Array(RISK_STRIDE).fill(NaN); r.set([overH, overDist, concave, 0]); return r; };
+  assert.equal(classifyHazards(mk(30, 100, 12), [2500], [20]).trap[0], 1); // canale vero
+  assert.equal(classifyHazards(mk(30, 100, 7), [2500], [20]).trap[0], 0); // conca appena accennata
+  assert.equal(classifyHazards(mk(30, 220, 12), [2500], [20]).trap[0], 0); // pendio ripido troppo lontano
+  assert.equal(classifyHazards(mk(35, 60, 0), [2500], [10]).runout[0], 1); // piano ai piedi di un pendio ripido
+  assert.equal(classifyHazards(mk(35, 60, 0), [2500], [18]).runout[0], 0); // troppo inclinato per essere un arrivo
+});

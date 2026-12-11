@@ -13,8 +13,10 @@ export function classifyHazards(risk, ele, slope, wind = null, { minEle = 1800 }
   const lee = (aspect) => !strong || leeScore(wind.bins, aspect) >= LEE_MIN;
   for (let i = 0; i < n; i++) {
     const [overH, overDist, concave, ridgeOn, ridgeAspect, ridgeSlope, crestH, crestDist, crestFace, crestNear] = Array.from(risk.subarray(i * RISK_STRIDE, (i + 1) * RISK_STRIDE));
-    if (overH >= 15 && concave >= 6) trap[i] = 1;
-    else if (overH >= 25 && overDist <= 120 && slope[i] <= 20) runout[i] = 1;
+    // Soglie strette: un canale vero (lati ≥10 m più alti a 30 m) con un pendio ripido alto almeno 25 m entro 150 m,
+    // oppure un pendio quasi piano (≤15°) ai piedi di un pendio ripido alto almeno 30 m entro 80 m.
+    if (overH >= 25 && overDist <= 150 && concave >= 10) trap[i] = 1;
+    else if (overH >= 30 && overDist <= 80 && slope[i] <= 15) runout[i] = 1;
     if (!(ele[i] >= minEle)) continue;
     if (ridgeOn === 1 && ridgeSlope >= 30 && lee(ridgeAspect)) cornice[i] = 1;
     else if (crestH >= 8 && crestDist <= 150 && crestNear >= 30 && lee(crestFace)) cornice[i] = 2;

@@ -376,7 +376,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       return { ...s, ks: [...ks] };
     });
   }
-  const secOf = (arr) => sections(arr, G.d, G.ele, 1, 30, 25).map((s) => ({ ...s, max: Math.max(...G.slope.slice(s.i0, s.i1 + 1).filter(Number.isFinite)) }));
+  const secOf = (arr, minLen = 40, gap = 15) => sections(arr, G.d, G.ele, 1, minLen, gap).map((s) => ({ ...s, max: Math.max(...G.slope.slice(s.i0, s.i1 + 1).filter(Number.isFinite)) }));
   function hazardSections() {
     if (!G.hz) return { trap: [], cor: [] };
     return { trap: secOf(G.hz.trap.map((v, i) => v || G.hz.runout[i])), cor: secOf(G.hz.cornice) };
