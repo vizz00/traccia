@@ -171,6 +171,19 @@ map.dragRotate.disable();
 map.keyboard.disableRotation();
 map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
 
+// iOS (app dalla Home): l'altezza reale arriva dopo l'avvio o dopo il ritorno all'app, quindi la mappa va ridimensionata.
+{
+  let t;
+  const fit = () => { clearTimeout(t); t = setTimeout(() => map.resize(), 60); };
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', fit);
+  window.addEventListener('pageshow', fit);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fit(); });
+  window.visualViewport?.addEventListener('resize', fit);
+  new ResizeObserver(fit).observe(document.getElementById('map'));
+  [300, 1000, 2500].forEach((ms) => setTimeout(fit, ms));
+}
+
 // Attribuzione chiusa (solo il pulsante "i") e sempre richiusa: non copre la scala.
 const closeAttrib = () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
 map.once('load', closeAttrib);
