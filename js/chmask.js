@@ -1,6 +1,9 @@
-// Ritaglia le tessere swisstopo sul confine svizzero (allargato di 1 km), così non si vede
+// Ritaglia le tessere swisstopo sul confine svizzero (esatto, o allargato di 3 km), così non si vede
 // più il rettangolo: dentro swisstopo, fuori la mappa OSM. Funzioni pure (testate).
-import { CH_RING } from './ch-border.js';
+import { CH_EXACT, CH_WIDE } from './ch-border.js';
+
+export const RINGS = { exact: CH_EXACT, wide: CH_WIDE };
+const CH_RING = CH_EXACT;
 
 export function lonToTileX(lon, z) { return ((lon + 180) / 360) * 2 ** z; }
 export function latToTileY(lat, z) {

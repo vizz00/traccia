@@ -3,7 +3,7 @@
 // - 'ch': scarica la tessera swisstopo e la ritaglia sul confine svizzero.
 import { heightsFromRgba, upsampleHeights, slopeFromHeights } from './slope.js';
 import { demTile } from './dem.js';
-import { classifyTile, ringInTile } from './chmask.js';
+import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
 let emptyPng = null;
 async function empty() {
@@ -34,29 +34,60 @@ async function heightsOf(buf) {
   return { h: heightsFromRgba(ctx.getImageData(0, 0, size, size).data, size), size };
 }
 
+// Quote → PNG terrarium (per il 3D quando manca l'alta risoluzione).
+async function encodeTerrarium(h, size) {
+  const px = new Uint8ClampedArray(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = Math.max(0, h[i] + 32768);
+    px[i * 4] = Math.floor(v / 256);
+    px[i * 4 + 1] = Math.floor(v) % 256;
+    px[i * 4 + 2] = Math.floor((v - Math.floor(v)) * 256);
+    px[i * 4 + 3] = 255;
+  }
+  const canvas = new OffscreenCanvas(size, size);
+  canvas.getContext('2d').putImageData(new ImageData(px, size, size), 0, 0);
+  return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
+}
+
+// Quote della tessera z/x/y: alta risoluzione se c'è, altrimenti zoom 12 ingrandito.
+// raw: la tessera originale (se esiste), per non ricodificarla.
+async function heightsFor(z, x, y) {
+  const buf = await demTile(z, x, y);
+  if (buf) return { raw: buf, ...(await heightsOf(buf)) };
+  if (z <= 12) return null;
+  const dz = z - 12;
+  const pbuf = await demTile(12, x >> dz, y >> dz);
+  if (!pbuf) return null;
+  const p = await heightsOf(pbuf);
+  const n = p.size / 2 ** dz;
+  return { size: p.size, h: upsampleHeights(p.h, p.size, (x % 2 ** dz) * n, (y % 2 ** dz) * n, n, p.size) };
+}
+
+async function dem({ z, x, y }) {
+  if (z <= 12) {
+    const buf = await demTile(z, x, y);
+    if (!buf) throw new Error('rilievo mancante');
+    return buf;
+  }
+  const t = await heightsFor(z, x, y);
+  if (!t) throw new Error('rilievo mancante');
+  return t.raw ?? encodeTerrarium(t.h, t.size);
+}
+
 // Pendenze della tessera z/x/y: dal rilievo ad alta risoluzione se c'è, altrimenti
 // dalla tessera di zoom 12 che la contiene, ingrandita.
 async function slope({ z, x, y }) {
-  let h, size;
-  const buf = await demTile(z, x, y);
-  if (buf) ({ h, size } = await heightsOf(buf));
-  else {
-    if (z <= 12) return empty();
-    const dz = z - 12;
-    const pbuf = await demTile(12, x >> dz, y >> dz);
-    if (!pbuf) return empty();
-    const p = await heightsOf(pbuf);
-    const n = p.size / 2 ** dz;
-    size = p.size;
-    h = upsampleHeights(p.h, p.size, (x % 2 ** dz) * n, (y % 2 ** dz) * n, n, size);
-  }
+  const t = await heightsFor(z, x, y);
+  if (!t) return empty();
+  const { h, size } = t;
   const canvas = new OffscreenCanvas(size, size);
   canvas.getContext('2d').putImageData(new ImageData(slopeFromHeights(h, size, z, y), size, size), 0, 0);
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
-async function ch({ url, z, x, y }) {
-  const kind = classifyTile(z, x, y);
+async function ch({ url, z, x, y, ring }) {
+  const r = RINGS[ring] || RINGS.exact;
+  const kind = classifyTile(z, x, y, 256, r);
   if (kind === 'out') return empty();
   if (kind === 'in') {
     const res = await fetch(url);
@@ -71,7 +102,7 @@ async function ch({ url, z, x, y }) {
   ctx.drawImage(bmp, 0, 0);
   ctx.globalCompositeOperation = 'destination-in';
   ctx.beginPath();
-  ringInTile(z, x, y, size).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+  ringInTile(z, x, y, size, r).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
   ctx.closePath();
   ctx.fill();
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
@@ -80,7 +111,7 @@ async function ch({ url, z, x, y }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });

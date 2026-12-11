@@ -18,23 +18,31 @@ export const TILE_HOSTS = [
 ];
 
 // Tessere swisstopo ritagliate sul confine svizzero (vedi chmask.js e slope-worker.js).
-export const chTiles = (layer, ext) => `ch://${layer}.${ext}/{z}/{x}/{y}`;
+// ring: 'exact' (confine) o 'wide' (confine +3 km).
+export const chTiles = (layer, ext, ring) => `ch://${layer}.${ext}/${ring}/{z}/{x}/{y}`;
 export function chUrl(protocolUrl) {
-  const m = /^ch:\/\/([^/]+)\.(jpeg|png)\/(\d+)\/(\d+)\/(\d+)$/.exec(protocolUrl);
+  const m = /^ch:\/\/([^/]+)\.(jpeg|png)\/(exact|wide)\/(\d+)\/(\d+)\/(\d+)$/.exec(protocolUrl);
   if (!m) return null;
-  const [, layer, ext, z, x, y] = m;
-  return { url: SWISSTOPO(layer, ext).replace('{z}', z).replace('{x}', x).replace('{y}', y), z: +z, x: +x, y: +y };
+  const [, layer, ext, ring, z, x, y] = m;
+  return { url: SWISSTOPO(layer, ext).replace('{z}', z).replace('{x}', x).replace('{y}', y), ring, z: +z, x: +x, y: +y };
 }
 
 // Mappe di base: se ne vede una alla volta. In Svizzera swisstopo (ritagliata sul confine),
 // fuori la mappa OSM disegnata dall'app (world: 'osm') o le foto aeree Esri.
+// Carte swisstopo: fino a zoom 15 coprono anche qualche km oltre confine (si ritagliano a +3 km e
+// poi si ingrandiscono); da zoom 16 la carta di dettaglio c'è solo in Svizzera (bianca fuori).
+const swissMap = (layer) => [
+  { tiles: [chTiles(layer, 'jpeg', 'wide')], maxzoom: 15 },
+  { tiles: [chTiles(layer, 'jpeg', 'exact')], minzoom: 16, maxzoom: 18 },
+];
 export const BASES = [
-  { id: 'mappa', title: 'Mappa', world: 'osm', ch: { tiles: [chTiles('ch.swisstopo.pixelkarte-farbe', 'jpeg')], maxzoom: 18 } },
-  { id: 'inverno', title: 'Inverno', world: 'osm', ch: { tiles: [chTiles('ch.swisstopo.pixelkarte-farbe-winter', 'jpeg')], maxzoom: 18 } },
+  { id: 'mappa', title: 'Mappa', world: 'osm', ch: swissMap('ch.swisstopo.pixelkarte-farbe') },
+  { id: 'inverno', title: 'Inverno', world: 'osm', ch: swissMap('ch.swisstopo.pixelkarte-farbe-winter') },
   {
     id: 'satellite', title: 'Satellite',
     world: { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], maxzoom: 18, attribution: 'Foto © Esri, Maxar, Earthstar Geographics' },
-    ch: { tiles: [chTiles('ch.swisstopo.swissimage', 'jpeg')], maxzoom: 19 },
+    // foto swisstopo solo dentro il confine: fuori sono sgranate
+    ch: [{ tiles: [chTiles('ch.swisstopo.swissimage', 'jpeg', 'exact')], maxzoom: 19 }],
   },
 ];
 

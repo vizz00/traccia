@@ -3,7 +3,9 @@ import * as maplibregl from '../vendor/maplibre-gl.mjs';
 import {
   BASES, OVERLAYS, CH_BOUNDS, DEM_URL, CONTOUR_THRESHOLDS, mergeSettings, chUrl,
 } from './layers.js';
-import { demTile, DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
+// rettangolo che contiene la Svizzera +3 km
+const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.05, CH_BOUNDS[1] - 0.03, CH_BOUNDS[2] + 0.05, CH_BOUNDS[3] + 0.03];
+import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
 const STORE_KEY = 'traccia-settings';
@@ -47,11 +49,10 @@ maplibregl.addProtocol('slope', (params) => {
   return runJob({ type: 'slope', z, x, y });
 });
 // Rilievo Mapterhorn per 3D e ombreggiatura
-maplibregl.addProtocol('dem', async (params, abort) => {
+// (fino a zoom 12 tutto il mondo; 13-14 LiDAR dove c'è, altrimenti zoom 12 ingrandito)
+maplibregl.addProtocol('dem', (params) => {
   const [z, x, y] = params.url.replace('dem://', '').split('/').map(Number);
-  const data = await demTile(z, x, y, abort.signal);
-  if (!data) throw new Error(`rilievo mancante ${z}/${x}/${y}`);
-  return { data };
+  return runJob({ type: 'dem', z, x, y });
 });
 // swisstopo ritagliata sul confine svizzero
 maplibregl.addProtocol('ch', (params) => {
@@ -78,7 +79,7 @@ function baseVisibility(baseId) {
   for (const id of SAT_LABEL_IDS) vis[id] = !isOsm;
   for (const b of BASES) {
     if (b.world !== 'osm') vis[`${b.id}-world`] = b.id === baseId;
-    vis[`${b.id}-ch`] = b.id === baseId;
+    b.ch.forEach((_, i) => { vis[`${b.id}-ch-${i}`] = b.id === baseId; });
   }
   return vis;
 }
@@ -86,8 +87,8 @@ function baseVisibility(baseId) {
 function buildStyle() {
   const sources = {
     osm: OSM_SOURCE,
-    dem: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 12, attribution: DEM_ATTRIBUTION },
-    'dem-hs': { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 12 },
+    dem: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 14, attribution: DEM_ATTRIBUTION },
+    'dem-hs': { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 14 },
     slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: DEM_TILE, minzoom: 11, maxzoom: 14 },
     contours: {
       type: 'vector',
@@ -119,8 +120,11 @@ function buildStyle() {
   }
   layers.push(...osmBase);
   for (const b of BASES) {
-    sources[`${b.id}-ch`] = { type: 'raster', tiles: b.ch.tiles, tileSize: 256, maxzoom: b.ch.maxzoom, bounds: CH_BOUNDS, attribution: '© swisstopo' };
-    layers.push({ id: `${b.id}-ch`, type: 'raster', source: `${b.id}-ch` });
+    b.ch.forEach((c, i) => {
+      const id = `${b.id}-ch-${i}`;
+      sources[id] = { type: 'raster', tiles: c.tiles, tileSize: 256, minzoom: c.minzoom ?? 0, maxzoom: c.maxzoom, bounds: CH_BOUNDS_WIDE, attribution: '© swisstopo' };
+      layers.push({ id, type: 'raster', source: id, minzoom: c.minzoom ?? 0 });
+    });
   }
   for (const o of OVERLAYS) {
     const s = settings.overlays[o.id];
