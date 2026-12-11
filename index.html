@@ -30,6 +30,9 @@
     <button id="btn-gpx" class="map-btn" type="button" aria-label="Apri una gita GPX" aria-expanded="false" aria-controls="gpx-sheet">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.2 17.8C12 15 7 11 12 8.5c2-1 3.2-1.8 4-2.6"/></svg>
     </button>
+    <button id="btn-draw" class="map-btn" type="button" aria-label="Disegna una traccia" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg>
+    </button>
     <button id="btn-locate" class="map-btn" type="button" aria-label="La mia posizione">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg>
     </button>
@@ -69,6 +72,16 @@
   </section>
 
   <section id="gita-card" class="gita" hidden aria-label="Gita"><div id="gita-body"></div></section>
+
+  <div id="draw-bar" class="draw-bar" hidden>
+    <span id="draw-info">Tocca la mappa per aggiungere i punti</span>
+    <div class="draw-actions">
+      <button id="draw-undo" type="button" class="chip">Annulla punto</button>
+      <button id="draw-loop" type="button" class="chip">Anello</button>
+      <button id="draw-cancel" type="button" class="chip">Esci</button>
+      <button id="draw-done" type="button" class="chip primary-chip">Fine</button>
+    </div>
+  </div>
 
   <div id="drop-hint" class="drop-hint" hidden>Rilascia qui il file GPX</div>
 

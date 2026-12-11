@@ -31,5 +31,13 @@ export function parseGPX(text) {
   if (pts.length < 2) pts = points(text, 'rtept');
   if (pts.length < 2) throw new Error('Il GPX non contiene una traccia (servono almeno 2 punti).');
   const meta = tag(text.replace(/<trkpt[\s\S]*$/i, ''), 'name');
-  return { name: meta || '', points: pts };
+  const un = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  return { name: meta ? un(meta) : '', points: pts };
+}
+
+// Scrittura di un GPX: points = [{lat, lon, ele?}]
+export function toGPX(name, points) {
+  const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  const pt = (p) => `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">${Number.isFinite(p.ele) ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}</trkpt>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traccia" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(name)}</name><trkseg>${points.map(pt).join('')}</trkseg></trk></gpx>\n`;
 }

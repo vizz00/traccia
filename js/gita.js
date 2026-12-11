@@ -1,5 +1,5 @@
 // Gita: apri un GPX, vedi la traccia sulla mappa, il profilo colorato per pendenza e l'analisi.
-import { parseGPX } from './gpx.js';
+import { parseGPX, toGPX } from './gpx.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
@@ -262,6 +262,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     let html = `
       <div class="gita-head">
         <h2>${esc(G.name)}</h2>
+        <button type="button" class="icon-btn" id="gita-export" aria-label="Esporta GPX">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+        </button>
         <button type="button" class="icon-btn" id="gita-fold" aria-label="Riduci" aria-expanded="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
@@ -282,6 +285,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     else html += analysisHtml();
     body.innerHTML = html;
     $('gita-close').addEventListener('click', clearGita);
+    $('gita-export').addEventListener('click', exportGpx);
     const fold = $('gita-fold');
     fold.addEventListener('click', () => {
       const folded = card.classList.toggle('folded');
@@ -480,6 +484,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       (Number.isFinite(sl) ? ` · pendio ${Math.round(sl)}°${Number.isFinite(asp) ? ' ' + SECTORS[Math.round(asp / 45) % 8] : ''}` : '');
   }
   window.addEventListener('resize', () => { if (G && !card.hidden) drawProfile(); });
+
+  function exportGpx() {
+    const text = toGPX(G.name, G.s.map((p, i) => ({ lat: p.lat, lon: p.lon, ele: G.ele[i] })));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
+    a.download = `${G.name.replace(/[^\w\-]+/g, '_') || 'traccia'}.gpx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
 
   function clearGita() {
     G = null; cursor = null;
