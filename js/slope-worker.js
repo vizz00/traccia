@@ -20,8 +20,36 @@ async function empty() {
 // (era il motivo delle pendenze tutte viola).
 const RAW = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
 
-async function loadBitmap(url) {
+// Tessere: prima la cache (zone offline e tessere viste), poi la rete. Si legge la Cache API direttamente
+// e non ci si affida al service worker: su iPhone le richieste di questo worker potrebbero non passarne.
+let putCount = 0;
+async function cfetch(url) {
+  const hit = await caches.match(url, { ignoreVary: true });
+  if (hit) return hit;
   const res = await fetch(url);
+  if (res.ok) {
+    caches.open('traccia-tiles-v1').then((c) => c.put(url, res.clone())).catch(() => {});
+    if (++putCount % 300 === 0) trimTileCache();
+  }
+  return res;
+}
+async function trimTileCache() {
+  try {
+    const c = await caches.open('traccia-tiles-v1');
+    const keys = await c.keys();
+    for (let i = 0; i < keys.length - 15000; i++) await c.delete(keys[i]);
+  } catch { /* pazienza */ }
+}
+
+// Prova di lettura: per ogni indirizzo dice se la cache lo contiene (visto da questo worker).
+async function probe({ urls }) {
+  const out = new Uint8Array(urls.length);
+  for (let i = 0; i < urls.length; i++) out[i] = (await caches.match(urls[i], { ignoreVary: true })) ? 1 : 0;
+  return out.buffer;
+}
+
+async function loadBitmap(url) {
+  const res = await cfetch(url);
   if (res.status === 404 || res.status === 204) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
@@ -207,7 +235,7 @@ async function chTile({ url, z, x, y, ring }) {
   if (kind === 'out') return empty();
   // tutta dentro la Svizzera vera: la tessera così com'è
   if (classifyTile(z, x, y, 256, RINGS.exact) === 'in') {
-    const res = await fetch(url);
+    const res = await cfetch(url);
     if (!res.ok) return empty();
     const buf = await res.arrayBuffer();
     return buf.byteLength ? buf : empty(); // vuota = "niente dati" salvato dalla zona offline
@@ -235,7 +263,7 @@ async function chTile({ url, z, x, y, ring }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
