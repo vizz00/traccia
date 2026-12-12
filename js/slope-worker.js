@@ -4,6 +4,7 @@
 import { heightsFromRgba, upsampleHeights, slopeFromHeights, terrainAt, lonLatToTile } from './slope.js';
 import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
+import { findPath, corridor, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
 import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
 let emptyPng = null;
@@ -135,6 +136,51 @@ async function risk({ z, pts }) {
   return out.buffer;
 }
 
+// Percorso a minor sforzo da a a b ([lon, lat]), per il disegno assistito. Ritorna Float32Array [lon, lat, ...].
+async function gridFor(a, b) {
+  const spec = gridSpec(a, b);
+  let z = 14, keys = [];
+  for (; z >= 12; z--) {
+    const t0 = lonLatToTile(spec.west, spec.north, z), t1 = lonLatToTile(spec.east, spec.south, z);
+    keys = [];
+    for (let tx = Math.floor(t0.x); tx <= Math.floor(t1.x); tx++) for (let ty = Math.floor(t0.y); ty <= Math.floor(t1.y); ty++) keys.push([tx, ty]);
+    if (keys.length <= 36) break;
+  }
+  if (keys.length > 36) throw new Error('tratto troppo lungo');
+  const cache = new Map();
+  for (let k = 0; k < keys.length; k += 6) {
+    await Promise.all(keys.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty)); }));
+  }
+  const heightAt = makeHeightAt(z, (tx, ty) => cache.get(`${tx}/${ty}`) || null, lonLatToTile);
+  const h = new Float32Array(spec.nx * spec.ny);
+  for (let r = 0; r < spec.ny; r++) for (let c = 0; c < spec.nx; c++) { const [lon, lat] = cellToLonLat(spec, c, r); h[r * spec.nx + c] = heightAt(lon, lat); }
+  return { spec, grid: { h, nx: spec.nx, ny: spec.ny, cellX: spec.cellX, cellY: spec.cellY } };
+}
+
+async function route({ a, b, maxDeg }) {
+  const { spec, grid } = await gridFor(a, b);
+  const path = findPath(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
+  if (!path) throw new Error('nessun percorso');
+  const ll = path.map(([c, r]) => cellToLonLat(spec, c, r));
+  const simple = simplify(ll, (spec.cellX * 0.8) / 111320);
+  simple[0] = a; simple[simple.length - 1] = b;
+  const out = new Float32Array(simple.length * 2);
+  simple.forEach((p, i) => { out[i * 2] = p[0]; out[i * 2 + 1] = p[1]; });
+  return out.buffer;
+}
+
+// Corridoio tra a e b come immagine PNG (verde trasparente) sul rettangolo di gridSpec(a, b).
+async function corridorImage({ a, b, maxDeg, slack }) {
+  const { spec, grid } = await gridFor(a, b);
+  const res = corridor(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg, slack });
+  if (!res) throw new Error('nessun corridoio');
+  const px = new Uint8ClampedArray(spec.nx * spec.ny * 4);
+  for (let i = 0; i < res.mask.length; i++) if (res.mask[i]) px.set([31, 191, 95, 255], i * 4);
+  const canvas = new OffscreenCanvas(spec.nx, spec.ny);
+  canvas.getContext('2d').putImageData(new ImageData(px, spec.nx, spec.ny), 0, 0);
+  return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
+}
+
 // Carte swisstopo oltre confine: dove la carta non ha dati è tutta bianca. Si rende trasparente
 // ogni quadratino di BLOCK×BLOCK pixel completamente bianco, ma solo fuori dal confine svizzero
 // (dentro, il bianco è carta vera).
@@ -235,7 +281,7 @@ async function chTile({ url, z, x, y, ring }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : job.type === 'corridor' ? await corridorImage(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });

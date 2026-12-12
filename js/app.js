@@ -7,6 +7,7 @@ import {
 const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
+import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
 import { initSkiRoutes } from './skiroutes.js';
 import { initOffline } from './offline.js';
@@ -376,7 +377,8 @@ function toast(msg) {
 }
 window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quelle già aperte prima.'));
 
-initGita({ map, maplibregl, runJob, toast });
+const gita = initGita({ map, maplibregl, runJob, toast });
+initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
 const offline = initOffline({ map, settings, toast });
 
