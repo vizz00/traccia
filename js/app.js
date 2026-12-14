@@ -24,6 +24,11 @@ function loadSettings() {
   try { return mergeSettings(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { return mergeSettings(null); }
 }
 const settings = loadSettings();
+
+// Il bollettino sfuma fra zoom 11 e 13: da vicino resta solo la mappa.
+const avalFill = (v) => ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['get', 'level'], 0], v * 0.3, v], 13, 0];
+const avalLine = (v) => ['interpolate', ['linear'], ['zoom'], 11, Math.min(1, v + 0.2), 13, 0];
+
 let saveTimer = 0;
 function saveSettings() {
   clearTimeout(saveTimer);
@@ -240,9 +245,6 @@ function setBase(id) {
   offline?.refresh();
 }
 
-// Il bollettino sfuma fra zoom 11 e 13: da vicino resta solo la mappa.
-const avalFill = (v) => ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['get', 'level'], 0], v * 0.3, v], 13, 0];
-const avalLine = (v) => ['interpolate', ['linear'], ['zoom'], 11, Math.min(1, v + 0.2), 13, 0];
 const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : o.kind === 'stations' ? [`${o.id}-dot`, `${o.id}-label`] : [o.id]);
 
 function setOverlayOn(o, on) {
