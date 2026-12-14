@@ -15,6 +15,7 @@ export const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
+  'gibs.earthdata.nasa.gov',
 ];
 
 // Tessere swisstopo ritagliate sul confine svizzero (vedi chmask.js e slope-worker.js).
@@ -58,6 +59,15 @@ export const OVERLAYS = [
     kind: 'slope',
     on: false,
     opacity: 0.5,
+  },
+  {
+    id: 'snow',
+    title: 'Neve dal satellite',
+    info: "Dove il satellite (VIIRS, NASA) ha visto neve nell'ultimo passaggio utile: azzurro, più intenso dove la copertura è maggiore. Un pixel misura circa 400 m: mostra la tendenza, non il singolo pendio. Dove non c'è colore il terreno è nudo oppure coperto da nuvole (non si distinguono); il bosco può nascondere la neve. Con le frecce scegli il giorno. Fonte: NASA GIBS, dati aperti.",
+    kind: 'snow',
+    attribution: 'Neve © NASA GIBS / VIIRS',
+    on: false,
+    opacity: 0.8,
   },
   {
     id: 'ski-tour',

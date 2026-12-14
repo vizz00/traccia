@@ -295,3 +295,9 @@ body {
 @media (min-width: 700px) { .draw-bar { left: 50%; right: auto; width: 440px; transform: translateX(-50%); } }
 .draw-link { font-size: 12px; color: var(--accent); text-decoration: underline; }
 .draw-actions .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+.snow-date { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; color: var(--muted); font-size: 14px; }
+.snow-date span { flex: 1; text-align: center; }
+.snow-date .chip { min-width: 40px; }
+.snow-date .chip:disabled { opacity: .35; }
+.av-snow { background: #bfe9ff; }
