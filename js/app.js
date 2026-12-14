@@ -147,12 +147,12 @@ function buildStyle() {
     } else if (o.kind === 'avalanche') {
       sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Bollettini © servizi valanghe, EAWS (CC BY 4.0)' };
       const col = ['match', ['get', 'level'], 1, '#ccff66', 2, '#ffff00', 3, '#ff9900', 4, '#ff0000', 5, '#1a1a1a', '#9aa5a0'];
-      layers.push({ id: `${o.id}-fill`, type: 'fill', source: o.id, layout: { visibility }, paint: { 'fill-color': col, 'fill-opacity': ['case', ['==', ['get', 'level'], 0], s.opacity * 0.3, s.opacity] } });
-      layers.push({ id: `${o.id}-line`, type: 'line', source: o.id, layout: { visibility }, paint: { 'line-color': '#fff', 'line-width': 1, 'line-opacity': Math.min(1, s.opacity + 0.2) } });
+      layers.push({ id: `${o.id}-fill`, type: 'fill', source: o.id, layout: { visibility }, paint: { 'fill-color': col, 'fill-opacity': avalFill(s.opacity) } });
+      layers.push({ id: `${o.id}-line`, type: 'line', source: o.id, layout: { visibility }, paint: { 'line-color': '#fff', 'line-width': 1, 'line-opacity': avalLine(s.opacity) } });
     } else if (o.kind === 'stations') {
       sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Stazioni © MeteoSvizzera' };
-      layers.push({ id: `${o.id}-dot`, type: 'circle', source: o.id, layout: { visibility }, paint: { 'circle-radius': 6, 'circle-color': '#8cc79e', 'circle-stroke-color': '#0b1f16', 'circle-stroke-width': 2, 'circle-opacity': s.opacity, 'circle-stroke-opacity': s.opacity } });
-      layers.push({ id: `${o.id}-label`, type: 'symbol', source: o.id, minzoom: 8, layout: { visibility, 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0, -1.2], 'text-allow-overlap': false }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b1f16', 'text-halo-width': 1.6, 'text-opacity': s.opacity } });
+      layers.push({ id: `${o.id}-dot`, type: 'circle', source: o.id, layout: { visibility }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 11, 9], 'circle-color': '#ffd24a', 'circle-stroke-color': '#0b1f16', 'circle-stroke-width': 2.5, 'circle-opacity': s.opacity, 'circle-stroke-opacity': s.opacity } });
+      layers.push({ id: `${o.id}-label`, type: 'symbol', source: o.id, minzoom: 6, layout: { visibility, 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-offset': [0, -1.3], 'text-allow-overlap': false }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b1f16', 'text-halo-width': 2, 'text-opacity': s.opacity } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -240,6 +240,9 @@ function setBase(id) {
   offline?.refresh();
 }
 
+// Il bollettino sfuma fra zoom 11 e 13: da vicino resta solo la mappa.
+const avalFill = (v) => ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['get', 'level'], 0], v * 0.3, v], 13, 0];
+const avalLine = (v) => ['interpolate', ['linear'], ['zoom'], 11, Math.min(1, v + 0.2), 13, 0];
 const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : o.kind === 'stations' ? [`${o.id}-dot`, `${o.id}-label`] : [o.id]);
 
 function setOverlayOn(o, on) {
@@ -257,8 +260,8 @@ function setOverlayOpacity(o, v) {
   if (o.kind === 'stations') {
     map.setPaintProperty(`${o.id}-dot`, 'circle-opacity', v); map.setPaintProperty(`${o.id}-dot`, 'circle-stroke-opacity', v); map.setPaintProperty(`${o.id}-label`, 'text-opacity', v);
   } else if (o.kind === 'avalanche') {
-    map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', ['case', ['==', ['get', 'level'], 0], v * 0.3, v]);
-    map.setPaintProperty(`${o.id}-line`, 'line-opacity', Math.min(1, v + 0.2));
+    map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', avalFill(v));
+    map.setPaintProperty(`${o.id}-line`, 'line-opacity', avalLine(v));
   } else if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
   saveSettings();
 }

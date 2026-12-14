@@ -323,3 +323,15 @@ body.searching .brand { display: none; }
 .search-results strong { display: block; font-weight: 650; }
 .search-results small { color: var(--muted); font-size: 13px; }
 .search-results .empty { padding: 12px; color: var(--muted); }
+
+/* Fumetto delle stazioni meteo: stesso tema scuro dell'app */
+.st-popup .maplibregl-popup-content { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 34px 12px 14px; font: 15px/1.45 inherit; font-family: inherit; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.st-popup strong { font-size: 17px; }
+.st-popup small { color: var(--muted); font-size: 13px; }
+.st-popup p { margin: 8px 0; }
+.st-popup b { color: #ffd24a; }
+.st-popup .maplibregl-popup-close-button { color: var(--text); font-size: 22px; padding: 4px 10px; }
+.st-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg); }
