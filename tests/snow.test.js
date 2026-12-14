@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { snowClass, recolor, lonLatToTilePx, latestDate, sampleSnow, snowSummary, parseSnowUrl, snowTiles, shiftDay, shUrl } from '../js/snow.js';
+import { snowClass, recolor, recolorWet, lonLatToTilePx, latestDate, sampleSnow, snowSummary, parseSnowUrl, snowTiles, shiftDay, shUrl } from '../js/snow.js';
 
 test('classi dal colore della legenda', () => {
   assert.equal(snowClass(0, 0, 0, 255), 0); // niente neve
@@ -51,4 +51,11 @@ test('neve sulla traccia e riassunto', async () => {
   assert.equal(Math.round(s.pct * 100), 33);
   assert.equal(s.cloud, 100);
   assert.equal(s.lowEle, 2000);
+});
+test('neve bagnata: resta solo il magenta, l\'ombra radar leggera', () => {
+  const o = recolorWet(new Uint8ClampedArray([255, 0, 255, 255, 80, 230, 190, 255, 38, 38, 38, 255, 0, 0, 0, 0]));
+  assert.ok(o[3] > 200);
+  assert.equal(o[7], 0);
+  assert.ok(o[11] > 0 && o[11] < 100);
+  assert.equal(o[15], 0);
 });

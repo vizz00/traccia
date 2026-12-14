@@ -63,7 +63,7 @@ export const OVERLAYS = [
   {
     id: 'snow',
     title: 'Neve dal satellite',
-    info: "Dove Sentinel-2 (Copernicus) ha visto neve, a 20 m, anche sotto il bosco: azzurro, più intenso dove la copertura è maggiore. Per ogni punto vale la foto più recente degli ultimi 6 giorni; dove non c'è colore il terreno è nudo oppure le nuvole hanno coperto tutto (la gita lo distingue). Il dato arriva con qualche giorno di ritardo: non vede la neve caduta oggi. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
+    info: "Dove Sentinel-2 (Copernicus) ha visto neve, a 20 m, anche sotto il bosco: azzurro, più intenso dove la copertura è maggiore. Per ogni punto vale la foto più recente degli ultimi 3 giorni; dove non c'è colore il terreno è nudo oppure le nuvole hanno coperto tutto (la gita lo distingue). Il dato arriva con qualche giorno di ritardo: non vede la neve caduta oggi. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
     kind: 'snow',
     product: 'fsc',
     attribution: 'Contains modified Copernicus Sentinel data / CLMS',
@@ -73,7 +73,7 @@ export const OVERLAYS = [
   {
     id: 'wetsnow',
     title: 'Neve bagnata (radar)',
-    info: "Dove il radar di Sentinel-1 vede neve bagnata (in primavera è il segnale di pericolo valanghe da scivolamento): il radar vede anche di notte e con le nuvole, a 60 m. D'inverno, con neve asciutta, di solito non c'è niente da vedere. Stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
+    info: "Mostra in magenta dove il radar di Sentinel-1 vede neve bagnata, cioè neve che si sta sciogliendo o è bagnata dalla pioggia. È il segnale della neve pesante e instabile (valanghe di scivolamento e slavine di primavera). Il radar vede anche di notte e con le nuvole, a 60 m. Il grigio chiaro sono i versanti che il radar non riesce a vedere (ombra radar). Senza colore: neve asciutta, niente neve o bosco fitto, non si distinguono. Dato di circa 3 giorni, stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
     kind: 'snow',
     product: 'sws',
     attribution: 'Contains modified Copernicus Sentinel data / CLMS',

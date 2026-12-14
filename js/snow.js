@@ -7,7 +7,7 @@ export const SH_ID = { fsc: '13cba49c-56ea-4c07-97e2-2a478c098ac6', sws: '854433
 export const SH_LAYER = { fsc: '1_FSCOG', sws: 'wsm' };
 export const SNOW_MAXZ = 13; // oltre, si ingrandisce
 export const SAMPLE_Z = 12; // per la traccia: pixel di circa 40 m
-export const SNOW_DAYS = 6; // il server prende, per ogni pixel, la foto più recente di questi giorni
+export const SNOW_DAYS = 3; // il server prende, per ogni pixel, la foto più recente di questi giorni
 export const SNOW_MIN_FRAC = 25; // da qui in su un pixel è neve
 export const SNOW_HOST = 'sh.dataspace.copernicus.eu';
 
@@ -41,6 +41,19 @@ export function recolor(rgba) {
     if (f < SNOW_MIN_FRAC) continue;
     out[i] = 130; out[i + 1] = 210; out[i + 2] = 255;
     out[i + 3] = Math.round(90 + 1.5 * f);
+  }
+  return out;
+}
+
+// Neve bagnata (radar): il servizio colora tutto (verde acqua = neve asciutta/assenza di neve, grigio = ombra radar).
+// Qui resta solo la neve bagnata (magenta) e, molto leggera, l'ombra radar (dove il radar non vede).
+export function recolorWet(rgba) {
+  const out = new Uint8ClampedArray(rgba.length);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+    if (rgba[i + 3] < 128) continue;
+    if (r > 200 && b > 200 && g < 90) { out[i] = 255; out[i + 1] = 40; out[i + 2] = 220; out[i + 3] = 235; }
+    else if (r < 70 && g < 70 && b < 70) { out[i] = 30; out[i + 1] = 30; out[i + 2] = 40; out[i + 3] = 70; }
   }
   return out;
 }
@@ -112,6 +125,13 @@ export function ensureSnowDate() {
   return latestP;
 }
 
+async function pixelsOf(blob) {
+  const bmp = await createImageBitmap(blob);
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0);
+  return g.getImageData(0, 0, bmp.width, bmp.height).data;
+}
 async function fetchPng(product, date, z, x, y) {
   const r = await fetch(shUrl(product, shiftDay(date, 1 - SNOW_DAYS), date, z, x, y));
   if (!r.ok) throw new Error(`neve ${r.status}`);
@@ -128,9 +148,8 @@ export async function snowPixels(date, z, x, y) {
 export async function snowProtocol(params) {
   const p = parseSnowUrl(params.url);
   if (!p) throw new Error('snow url');
-  if (p.product === 'sws') return { data: await (await fetchPng('sws', p.date, p.z, p.x, p.y)).arrayBuffer() };
-  const px = await snowPixels(p.date, p.z, p.x, p.y);
+  const px = p.product === 'sws' ? await pixelsOf(await fetchPng('sws', p.date, p.z, p.x, p.y)) : await snowPixels(p.date, p.z, p.x, p.y);
   const c = new OffscreenCanvas(256, 256);
-  c.getContext('2d').putImageData(new ImageData(recolor(px), 256, 256), 0, 0);
+  c.getContext('2d').putImageData(new ImageData((p.product === 'sws' ? recolorWet : recolor)(px), 256, 256), 0, 0);
   return { data: await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer() };
 }
