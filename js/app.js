@@ -11,6 +11,7 @@ import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
 import { initSkiRoutes } from './skiroutes.js';
 import { initAvalancheMap } from './avalmap.js';
+import { initStations } from './stations.js';
 import { initOffline } from './offline.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
@@ -147,6 +148,10 @@ function buildStyle() {
       const col = ['match', ['get', 'level'], 1, '#ccff66', 2, '#ffff00', 3, '#ff9900', 4, '#ff0000', 5, '#1a1a1a', '#9aa5a0'];
       layers.push({ id: `${o.id}-fill`, type: 'fill', source: o.id, layout: { visibility }, paint: { 'fill-color': col, 'fill-opacity': ['case', ['==', ['get', 'level'], 0], s.opacity * 0.3, s.opacity] } });
       layers.push({ id: `${o.id}-line`, type: 'line', source: o.id, layout: { visibility }, paint: { 'line-color': '#fff', 'line-width': 1, 'line-opacity': Math.min(1, s.opacity + 0.2) } });
+    } else if (o.kind === 'stations') {
+      sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Stazioni © MeteoSvizzera' };
+      layers.push({ id: `${o.id}-dot`, type: 'circle', source: o.id, layout: { visibility }, paint: { 'circle-radius': 6, 'circle-color': '#8cc79e', 'circle-stroke-color': '#0b1f16', 'circle-stroke-width': 2, 'circle-opacity': s.opacity, 'circle-stroke-opacity': s.opacity } });
+      layers.push({ id: `${o.id}-label`, type: 'symbol', source: o.id, minzoom: 8, layout: { visibility, 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0, -1.2], 'text-allow-overlap': false }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b1f16', 'text-halo-width': 1.6, 'text-opacity': s.opacity } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -234,20 +239,23 @@ function setBase(id) {
   offline?.refresh();
 }
 
-const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : [o.id]);
+const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : o.kind === 'stations' ? [`${o.id}-dot`, `${o.id}-label`] : [o.id]);
 
 function setOverlayOn(o, on) {
   settings.overlays[o.id].on = on;
   for (const id of layerIds(o)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   if (o.kind === 'geojson' && on) skiRoutes.update();
   if (o.kind === 'avalanche' && on) avalMap.update();
+  if (o.kind === 'stations' && on) stationsLayer.load();
   saveSettings();
   offline?.refresh();
 }
 
 function setOverlayOpacity(o, v) {
   settings.overlays[o.id].opacity = v;
-  if (o.kind === 'avalanche') {
+  if (o.kind === 'stations') {
+    map.setPaintProperty(`${o.id}-dot`, 'circle-opacity', v); map.setPaintProperty(`${o.id}-dot`, 'circle-stroke-opacity', v); map.setPaintProperty(`${o.id}-label`, 'text-opacity', v);
+  } else if (o.kind === 'avalanche') {
     map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', ['case', ['==', ['get', 'level'], 0], v * 0.3, v]);
     map.setPaintProperty(`${o.id}-line`, 'line-opacity', Math.min(1, v + 0.2));
   } else if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
@@ -322,6 +330,8 @@ const skiRoutes = initSkiRoutes({ map, box: CH_BOUNDS, toast });
 map.once('load', () => skiRoutes.update());
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
 map.once('load', () => avalMap.update());
+const stationsLayer = initStations({ map, maplibregl, toast, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
+map.once('load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
 
 // ---------- Posizione ----------
 const locBtn = document.getElementById('btn-locate');

@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseCsv, stationsGeoJSON, parseLatest, parseNow, parseStamp, parseDotStamp, nowUrl, popupHtml } from '../js/stations.js';
+
+const meta = 'station_abbr;station_name;station_height_masl;station_coordinates_wgs84_lat;station_coordinates_wgs84_lon\r\nDAV;Davos;1594;46.8128;9.8431\r\nXXX;Rotta;;;\r\n';
+test('elenco stazioni -> punti, scarta quelle senza coordinate', () => {
+  const g = stationsGeoJSON(parseCsv(meta));
+  assert.equal(g.features.length, 1);
+  assert.deepEqual(g.features[0].geometry.coordinates, [9.8431, 46.8128]);
+  assert.equal(g.features[0].properties.ele, 1594);
+});
+test('ultimi valori di tutte le stazioni', () => {
+  const t = 'Station/Location;Date;tre200s0;fu3010z0\nTAE;202612141110;6.70;10.40\nCOM;202612141110;-;3\n';
+  const { map, time } = parseLatest(t);
+  assert.equal(map.get('TAE').temp, 6.7);
+  assert.equal(map.get('COM').temp, null);
+  assert.equal(map.get('COM').wind, 3);
+  assert.equal(time.toISOString(), '2026-12-14T11:10:00.000Z');
+});
+test('file t_now: ultimo valore presente, neve non misurata = null', () => {
+  const t = 'station_abbr;reference_timestamp;tre200s0;fu3010z0;fu3010z1;dkl010z0;htoauts0\nDAV;14.12.2026 00:00;-1.6;1.8;5.4;224;53\nDAV;14.12.2026 00:10;-1.7;;;;\n';
+  const d = parseNow(t);
+  assert.equal(d.temp, -1.7);
+  assert.equal(d.wind, 1.8);
+  assert.equal(d.snow, 53);
+  assert.equal(parseNow('station_abbr;reference_timestamp;htoauts0\nX;14.12.2026 00:00;\n').snow, null);
+  assert.equal(parseDotStamp('14.12.2026 00:10').toISOString(), '2026-12-14T00:10:00.000Z');
+  assert.equal(parseStamp('x'), null);
+});
+test('url e fumetto', () => {
+  assert.match(nowUrl('DAV'), /ogd-smn\/dav\/ogd-smn_dav_t_now\.csv$/);
+  assert.match(popupHtml({ name: 'Da<v>os', ele: 1594 }, { temp: -1.7, snow: 53, wind: 2, dir: 224, gust: 5, time: new Date() }), /53 cm/);
+  assert.match(popupHtml({ name: 'A', ele: 1 }, null), /non disponibili/);
+});

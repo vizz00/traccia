@@ -69,6 +69,14 @@ export const OVERLAYS = [
     opacity: 0.55,
   },
   {
+    id: 'stations',
+    title: 'Stazioni meteo',
+    info: "Stazioni automatiche di MeteoSvizzera con la temperatura di adesso. Toccane una per temperatura, neve al suolo (dove la stazione la misura), vento e raffiche. Solo in Svizzera, per ora. Fonte: MeteoSvizzera, dati aperti (CC BY).",
+    kind: 'stations',
+    on: false,
+    opacity: 1,
+  },
+  {
     id: 'ski-tour',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
