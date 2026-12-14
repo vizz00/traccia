@@ -57,8 +57,8 @@ test('griglia: celle <= maxSide e conversione di andata e ritorno', () => {
 
 test('corridoio: contiene il percorso migliore, si allarga col margine, non entra nella parete', () => {
   const g = { h: new Float32Array(60 * 40), nx: 60, ny: 40, cellX: 10, cellY: 10 };
-  const narrow = corridor(g, [3, 20], [56, 20], { slack: 1.05 });
-  const wide = corridor(g, [3, 20], [56, 20], { slack: 1.4 });
+  const narrow = corridor(g, [3, 20], [56, 20], { extra: 12 });
+  const wide = corridor(g, [3, 20], [56, 20], { extra: 80 });
   const count = (m) => m.mask.reduce((a, b) => a + b, 0);
   assert.equal(narrow.mask[20 * 60 + 30], 1);
   assert.ok(count(wide) > count(narrow));

@@ -176,15 +176,19 @@ export function costField(grid, src, { maxDeg = 35, limit = Infinity } = {}) {
   return g;
 }
 
-// Corridoio: le celle da cui si passa da A a B spendendo al massimo `slack` volte il costo del
-// percorso migliore (1.2 = fino al 20% in più). Ritorna { mask: Uint8Array, best }.
-export function corridor(grid, start, end, { maxDeg = 35, slack = 1.2 } = {}) {
+// Corridoio: le celle da cui si passa da A a B spendendo al massimo `extra` in più del percorso
+// migliore (costo ≈ metri di cammino piano). Di default l'extra è il 3% del costo, tra 10 e 40:
+// stretto dove il terreno obbliga (canali, passaggi), un po' più largo nel terreno aperto.
+// Con `slack` (rapporto) si può scegliere un margine relativo. Ritorna { mask: Uint8Array, best }.
+export function corridor(grid, start, end, { maxDeg = 35, slack = null, extra = null } = {}) {
   const best0 = costField(grid, start, { maxDeg });
   const best = best0[end[1] * grid.nx + end[0]];
   if (!Number.isFinite(best)) return null;
-  const ga = costField(grid, start, { maxDeg, limit: best * slack });
-  const gb = costField(grid, end, { maxDeg, limit: best * slack });
+  const add = slack ? best * (slack - 1) : (extra ?? Math.min(40, Math.max(10, best * 0.03)));
+  const limit = best + add;
+  const ga = costField(grid, start, { maxDeg, limit });
+  const gb = costField(grid, end, { maxDeg, limit });
   const mask = new Uint8Array(grid.nx * grid.ny);
-  for (let i = 0; i < mask.length; i++) mask[i] = ga[i] + gb[i] <= best * slack ? 1 : 0;
+  for (let i = 0; i < mask.length; i++) mask[i] = ga[i] + gb[i] <= limit ? 1 : 0;
   return { mask, best };
 }

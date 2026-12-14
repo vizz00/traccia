@@ -170,9 +170,9 @@ async function route({ a, b, maxDeg }) {
 }
 
 // Corridoio tra a e b come immagine PNG (verde trasparente) sul rettangolo di gridSpec(a, b).
-async function corridorImage({ a, b, maxDeg, slack }) {
+async function corridorImage({ a, b, maxDeg }) {
   const { spec, grid } = await gridFor(a, b);
-  const res = corridor(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg, slack });
+  const res = corridor(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
   if (!res) throw new Error('nessun corridoio');
   const px = new Uint8ClampedArray(spec.nx * spec.ny * 4);
   for (let i = 0; i < res.mask.length; i++) if (res.mask[i]) px.set([31, 191, 95, 255], i * 4);

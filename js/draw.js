@@ -36,7 +36,7 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     const mine = wp.length;
     try {
       for (const [k, [a, b]] of pairs.entries()) {
-        const { data } = await runJob({ type: 'corridor', a, b, maxDeg, slack: 1.25 });
+        const { data } = await runJob({ type: 'corridor', a, b, maxDeg });
         if (wp.length !== mine) return;
         const spec = gridSpec(a, b);
         const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
