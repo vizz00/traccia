@@ -72,7 +72,7 @@ export const OVERLAYS = [
   {
     id: 'stations',
     title: 'Stazioni meteo',
-    info: "Stazioni automatiche di MeteoSvizzera con la temperatura di adesso. Toccane una per temperatura, neve al suolo (dove la stazione la misura), vento e raffiche. Solo in Svizzera, per ora. Fonte: MeteoSvizzera, dati aperti (CC BY).",
+    info: "Stazioni automatiche di MeteoSvizzera con la temperatura di adesso. Toccane una per temperatura, neve al suolo (dove la stazione la misura), vento e raffiche. Svizzera (MeteoSvizzera, dati aperti CC BY) e Piemonte (ARPA Piemonte, aggiornate ogni 30 minuti circa).",
     kind: 'stations',
     on: false,
     opacity: 1,

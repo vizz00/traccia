@@ -70,9 +70,23 @@ export function parseNow(text) {
 const compass = (d) => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round((((d % 360) + 360) % 360) / 45) % 8];
 const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(d);
 
+// Stazioni italiane dal file data/stations-it.json (aggiornato ogni 30 minuti da GitHub Actions).
+export function italianFeatures(json) {
+  const out = [];
+  for (const st of json?.stations || []) {
+    if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
+    out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [st.lon, st.lat] }, properties: {
+      abbr: st.id, name: st.name, ele: st.ele ?? null, src: st.region || 'Italia',
+      label: st.temp != null ? `${Math.round(st.temp)}°` : '',
+      temp: st.temp ?? null, wind: st.wind ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, time: st.time || '',
+    } });
+  }
+  return out;
+}
+
 export function popupHtml(p, d) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const head = `<strong>${esc(p.name)}</strong><br><small>${p.ele ?? '?'} m · MeteoSvizzera</small>`;
+  const head = `<strong>${esc(p.name)}</strong><br><small>${p.ele ?? '?'} m · ${esc(p.src && p.src !== 'CH' ? `ARPA ${p.src}` : 'MeteoSvizzera')}</small>`;
   if (!d) return `${head}<p>Misure non disponibili ora.</p>`;
   const rows = [];
   if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1)} °C</b>`);
@@ -91,6 +105,8 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
     return latin1 ? new TextDecoder('windows-1252').decode(await r.arrayBuffer()) : r.text();
   }
 
+  const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, time: p.time ? new Date(p.time) : null });
+
   async function load() {
     if (loaded || loading) return;
     loading = true;
@@ -99,8 +115,16 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       map.getSource(id)?.setData(gj);
       loaded = true;
       try {
+        const it = await (await fetch('data/stations-it.json', { cache: 'no-cache' })).json();
+        gj.features.push(...italianFeatures(it));
+        map.getSource(id)?.setData(gj);
+        const t = it.stations.map((x) => x.time).filter(Boolean).sort().pop();
+        if (t) onAge?.(new Date(t));
+      } catch { /* solo Svizzera */ }
+      try {
         const { map: latest, time } = parseLatest(await text(LATEST_URL));
         for (const f of gj.features) {
+          if (f.properties.src) continue; // italiane: l'etichetta c'è già
           const v = latest.get(f.properties.abbr);
           f.properties.label = v && v.temp != null ? `${Math.round(v.temp)}°` : '';
         }
@@ -116,6 +140,10 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
   map.on('click', `${id}-dot`, async (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
+    if (p.src && p.src !== 'CH') {
+      new maplibregl.Popup({ closeButton: true, maxWidth: '260px', className: 'st-popup' }).setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p, fromProps(p))).addTo(map);
+      return;
+    }
     const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '260px', className: 'st-popup' }).setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p, null).replace('Misure non disponibili ora.', 'Carico…')).addTo(map);
     let d = null;
     try { d = parseNow(await text(nowUrl(p.abbr))); } catch { /* resta null */ }

@@ -48,3 +48,12 @@ test('ricerca: risultati puliti, senza doppioni né senza nome', () => {
   assert.equal(typeLabel({ osm_value: 'alpine_hut' }), 'Rifugio');
   assert.match(searchUrl('a b', { lat: 46, lng: 7 }), /q=a\+b.*lat=46\.000/);
 });
+
+import { italianFeatures } from '../js/stations.js';
+test('stazioni italiane -> punti con etichetta temperatura', () => {
+  const f = italianFeatures({ stations: [{ id: 'PIE-004', name: 'Alpe', region: 'Piemonte', lat: 45.1, lon: 7.2, ele: 2100, temp: -2.8, snow: 40, time: '2026-12-14T10:10:00.000Z' }, { id: 'x', lat: null, lon: 1 }] });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].properties.label, '-3°');
+  assert.equal(f[0].properties.src, 'Piemonte');
+  assert.match(popupHtml(f[0].properties, { snow: 40, time: new Date() }), /ARPA Piemonte/);
+});
