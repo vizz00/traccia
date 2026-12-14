@@ -12,6 +12,7 @@ import { initPoint } from './point.js';
 import { initSkiRoutes } from './skiroutes.js';
 import { initAvalancheMap } from './avalmap.js';
 import { initStations } from './stations.js';
+import { initSearch } from './search.js';
 import { initOffline } from './offline.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
@@ -330,6 +331,7 @@ const skiRoutes = initSkiRoutes({ map, box: CH_BOUNDS, toast });
 map.once('load', () => skiRoutes.update());
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
 map.once('load', () => avalMap.update());
+initSearch({ map, maplibregl, toast });
 const stationsLayer = initStations({ map, maplibregl, toast, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
 map.once('load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
 

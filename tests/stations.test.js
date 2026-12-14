@@ -32,3 +32,19 @@ test('url e fumetto', () => {
   assert.match(popupHtml({ name: 'Da<v>os', ele: 1594 }, { temp: -1.7, snow: 53, wind: 2, dir: 224, gust: 5, time: new Date() }), /53 cm/);
   assert.match(popupHtml({ name: 'A', ele: 1 }, null), /non disponibili/);
 });
+
+import { toResults, searchUrl, typeLabel } from '../js/search.js';
+test('ricerca: risultati puliti, senza doppioni né senza nome', () => {
+  const j = { features: [
+    { properties: { name: 'Cervino', osm_value: 'peak', country: 'Svizzera', state: 'Vallese' }, geometry: { coordinates: [7.6586, 45.9764] } },
+    { properties: { name: 'Cervino', osm_value: 'peak', country: 'Svizzera', state: 'Vallese' }, geometry: { coordinates: [7.6586, 45.9764] } },
+    { properties: { osm_value: 'peak' }, geometry: { coordinates: [7, 45] } },
+    { properties: { name: 'Rifugio X', osm_value: 'alpine_hut' }, geometry: { coordinates: [7, 45] } },
+  ] };
+  const r = toResults(j);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].sub, 'Cima · Vallese, Svizzera');
+  assert.equal(r[0].zoom, 14);
+  assert.equal(typeLabel({ osm_value: 'alpine_hut' }), 'Rifugio');
+  assert.match(searchUrl('a b', { lat: 46, lng: 7 }), /q=a\+b.*lat=46\.000/);
+});

@@ -301,3 +301,25 @@ body {
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 13px; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,.4); }
+
+/* Ricerca */
+.search-bar {
+  position: fixed; z-index: 6;
+  top: calc(20px + env(safe-area-inset-top)); left: 12px; right: 70px;
+  max-width: 420px;
+}
+.search-bar[hidden] { display: none; }
+body.searching .brand { display: none; }
+.search-field {
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; color: var(--muted);
+}
+.search-field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 500 16px/1 inherit; font-family: inherit; }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-results { list-style: none; margin: 6px 0 0; padding: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 50vh; overflow-y: auto; }
+.search-results:empty { display: none; }
+.search-results button { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit; }
+.search-results li:last-child button { border-bottom: 0; }
+.search-results strong { display: block; font-weight: 650; }
+.search-results small { color: var(--muted); font-size: 13px; }
+.search-results .empty { padding: 12px; color: var(--muted); }
