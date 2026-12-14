@@ -274,7 +274,7 @@ function writeStore(key, value) {
 
 // Dove cercare: riquadri approssimativi dei servizi EAWS (ovest, sud, est, nord).
 // Servono solo a scegliere quali file di micro-zone scaricare; la zona vera la decide il poligono.
-const SERVICES = [
+export const SERVICES = [
   ['IT-23', 6.8, 45.4, 7.96, 46.0],
   ['IT-21', 6.6, 44.0, 9.3, 46.5],
   ['IT-25', 8.4, 45.4, 10.8, 46.7],

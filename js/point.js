@@ -20,6 +20,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     // Un itinerario sotto il dito ha il suo menu ("Apri come gita"): qui non si apre la scheda del punto.
     const near = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
     if (map.getLayer('ski-osm') && map.queryRenderedFeatures(near, { layers: ['ski-osm'] }).length) return;
+    if (map.getLayer('stations-dot') && map.queryRenderedFeatures(near, { layers: ['stations-dot'] }).length) return; // ha il suo fumetto
     open(e.lngLat.lat, e.lngLat.lng);
   });
 

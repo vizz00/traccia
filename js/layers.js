@@ -54,11 +54,29 @@ export const BASES = [
 export const OVERLAYS = [
   {
     id: 'slope',
+    age: 'Dati del rilievo: LiDAR 2010–2023 circa, non cambia con la neve',
     title: 'Pendenze',
     info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: ad alta precisione (LiDAR, ~3 m) in Svizzera e in gran parte delle Alpi, più grossolane altrove. Si vedono da vicino. Leggila insieme al bollettino valanghe.",
     kind: 'slope',
     on: false,
     opacity: 0.5,
+  },
+  {
+    id: 'avalanche',
+    title: 'Bollettino valanghe',
+    info: "Colora ogni zona con il grado di pericolo più alto del bollettino di oggi, secondo la scala europea (1 debole … 5 molto forte). Da zoom 13 in su sfuma e resta solo la mappa. Il pericolo cambia con la quota e l'esposizione: tocca una zona per il bollettino completo. Dati ufficiali EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0). Previsione su larga scala: il pericolo locale va valutato sul posto.",
+    kind: 'avalanche',
+    legend: [['#ccff66', '1 debole'], ['#ffff00', '2 moderato'], ['#ff9900', '3 marcato'], ['#ff0000', '4 forte'], ['#1a1a1a', '5 molto forte'], ['#9aa5a0', 'senza bollettino']],
+    on: false,
+    opacity: 0.55,
+  },
+  {
+    id: 'stations',
+    title: 'Stazioni meteo',
+    info: "Stazioni automatiche di MeteoSvizzera con la temperatura di adesso. Toccane una per temperatura, neve al suolo (dove la stazione la misura), vento e raffiche. Svizzera (MeteoSvizzera), Valle d'Aosta, Piemonte, Lombardia e SLF, le stesse reti che usa Polvere. Fonti: MeteoSvizzera, Dati Meteo Asti (CC BY 2.5 IT), SLF, ARPA Lombardia (CC BY 4.0).",
+    kind: 'stations',
+    on: false,
+    opacity: 1,
   },
   {
     id: 'snow',
@@ -82,6 +100,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-tour',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
     kind: 'raster',
@@ -95,6 +114,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-osm',
+    age: 'Da OpenStreetMap, riletti ogni 14 giorni',
     title: 'Itinerari OSM (fuori Svizzera)',
     info: "Itinerari di scialpinismo mappati dalla comunità OpenStreetMap (Francia, Italia, Austria…): linee arancioni, tratteggiate dove il tratto è più difficile. Si scaricano quando guardi la zona (da zoom 10) e restano sul telefono 14 giorni. Non sono ufficiali: possono mancare o essere vecchi. In Svizzera usa il livello swisstopo.",
     kind: 'geojson',
@@ -103,6 +123,7 @@ export const OVERLAYS = [
   },
   {
     id: 'wildlife',
+    age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',
     title: 'Zone di quiete della fauna',
     info: "Zone di protezione della fauna selvatica (Wildruhezonen) e bandite di caccia della Svizzera: in inverno i corridoi di salita e discesa vanno tenuti fuori da qui, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
     kind: 'raster',
@@ -116,6 +137,7 @@ export const OVERLAYS = [
   },
   {
     id: 'paths',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Sentieri evidenziati',
     info: 'Sentieri escursionistici, alpini e di montagna di swisstopo, ben visibili sopra la mappa. Solo in Svizzera.',
     kind: 'raster',

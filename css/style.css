@@ -296,6 +296,45 @@ body {
 .draw-link { font-size: 12px; color: var(--accent); text-decoration: underline; }
 .draw-actions .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 
+.overlay-age { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.overlay-age[hidden] { display: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,.4); }
+
+/* Ricerca */
+.search-bar {
+  position: fixed; z-index: 6;
+  top: calc(20px + env(safe-area-inset-top)); left: 12px; right: 70px;
+  max-width: 420px;
+}
+.search-bar[hidden] { display: none; }
+body.searching .brand { display: none; }
+.search-field {
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; color: var(--muted);
+}
+.search-field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 500 16px/1 inherit; font-family: inherit; }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-results { list-style: none; margin: 6px 0 0; padding: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 50vh; overflow-y: auto; }
+.search-results:empty { display: none; }
+.search-results button { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit; }
+.search-results li:last-child button { border-bottom: 0; }
+.search-results strong { display: block; font-weight: 650; }
+.search-results small { color: var(--muted); font-size: 13px; }
+.search-results .empty { padding: 12px; color: var(--muted); }
+
+/* Fumetto delle stazioni meteo: stesso tema scuro dell'app */
+.st-popup .maplibregl-popup-content { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 34px 12px 14px; font: 15px/1.45 inherit; font-family: inherit; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.st-popup strong { font-size: 17px; }
+.st-popup small { color: var(--muted); font-size: 13px; }
+.st-popup p { margin: 8px 0; }
+.st-popup b { color: #ffd24a; }
+.st-popup .maplibregl-popup-close-button { color: var(--text); font-size: 22px; padding: 4px 10px; }
+.st-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg); }
+.st-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg); }
 .snow-date { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; color: var(--muted); font-size: 14px; }
 .snow-date span { flex: 1; text-align: center; }
 .snow-date .chip { min-width: 40px; }
