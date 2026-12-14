@@ -380,7 +380,7 @@ window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaric
 const gita = initGita({ map, maplibregl, runJob, toast });
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
-const offline = initOffline({ map, settings, toast });
+const offline = initOffline({ map, settings, toast, runJob });
 
 // ---------- App installabile / offline ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

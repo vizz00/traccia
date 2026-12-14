@@ -81,7 +81,7 @@ export function planZone({ bbox, maxZ, baseId, overlaysOn = [], osmTiles = null 
 export function mb(b) { return b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`; }
 
 // ---------- Interfaccia ----------
-export function initOffline({ map, settings, toast }) {
+export function initOffline({ map, settings, toast, runJob }) {
   const box = document.getElementById('offline-box');
   if (!box || !('caches' in window)) { if (box) box.hidden = true; return; }
   const est = box.querySelector('#off-est');
@@ -132,7 +132,7 @@ export function initOffline({ map, settings, toast }) {
       const d = new Date(zn.date);
       li.innerHTML = `<button type="button" class="off-name"></button><span class="off-meta"></span><button type="button" class="chip off-fix" hidden>Completa</button><button type="button" class="chip off-del">Elimina</button>`;
       li.querySelector('.off-name').textContent = zn.name;
-      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.done && zn.total ? ' · completa ✓' : zn.done ? ' · da verificare' : ` · INCOMPLETA${zn.missing ? ` (mancano ${zn.missing}/${zn.total})` : ''}${zn.lastErr ? ` · ${zn.lastErr}` : ''}`}`;
+      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.probe ? ` · ${zn.probe}` : ''}${zn.done && zn.total ? ' · completa ✓' : zn.done ? ' · da verificare' : ` · INCOMPLETA${zn.missing ? ` (mancano ${zn.missing}/${zn.total})` : ''}${zn.lastErr ? ` · ${zn.lastErr}` : ''}`}`;
       const fix = li.querySelector('.off-fix');
       fix.hidden = !!(zn.done && zn.total);
       fix.addEventListener('click', () => run(zn, true));
@@ -171,7 +171,7 @@ export function initOffline({ map, settings, toast }) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           if (it.dem) {
-            const buf = await demTile(...it.dem);
+            const buf = await demTile(it.dem[0], it.dem[1], it.dem[2], undefined, true);
             await cache.put(demKey(...it.dem), new Response(buf ?? '', { headers: buf ? {} : { 'x-dem': 'none' } }));
             bytes += buf?.byteLength ?? 0;
           } else {
@@ -213,6 +213,18 @@ export function initOffline({ map, settings, toast }) {
     return out;
   }
 
+  // Prova di lettura dal worker (lo stesso percorso che usa la mappa per le tessere swisstopo).
+  async function probeZone(items) {
+    const urls = items.filter((it) => it.url).map((it) => it.url);
+    if (!urls.length || !runJob) return '';
+    const pick = urls.filter((_, i) => i % Math.ceil(urls.length / 40) === 0).slice(0, 40);
+    try {
+      const { data } = await runJob({ type: 'probe', urls: pick });
+      const ok = new Uint8Array(data).reduce((a, v) => a + v, 0);
+      return ok === pick.length ? `lettura OK ${ok}/${pick.length}` : `LETTURA DAL WORKER KO ${ok}/${pick.length}`;
+    } catch (err) { return `prova lettura fallita: ${err?.message || err}`; }
+  }
+
   // Scarica (o completa) una zona: scarica, poi controlla davvero cosa manca e riprova (fino a 3 giri).
   async function run(zone, resume) {
     if (busy) return;
@@ -239,6 +251,7 @@ export function initOffline({ map, settings, toast }) {
     }
     zone.missing = todo.length;
     zone.total = items.length;
+    zone.probe = await probeZone(items);
     zone.lastErr = todo.length ? lastErr : '';
     zone.done = !busy.stop && !todo.length;
     try { zone.bytes = (await navigator.storage.estimate()).usage ?? zone.bytes; } catch { /* pazienza */ }
