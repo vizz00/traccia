@@ -53,6 +53,7 @@ export const BASES = [
 export const OVERLAYS = [
   {
     id: 'slope',
+    age: 'Dati del rilievo: LiDAR 2010–2023 circa, non cambia con la neve',
     title: 'Pendenze',
     info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: ad alta precisione (LiDAR, ~3 m) in Svizzera e in gran parte delle Alpi, più grossolane altrove. Si vedono da vicino. Leggila insieme al bollettino valanghe.",
     kind: 'slope',
@@ -78,6 +79,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-tour',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
     kind: 'raster',
@@ -91,6 +93,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-osm',
+    age: 'Da OpenStreetMap, riletti ogni 14 giorni',
     title: 'Itinerari OSM (fuori Svizzera)',
     info: "Itinerari di scialpinismo mappati dalla comunità OpenStreetMap (Francia, Italia, Austria…): linee arancioni, tratteggiate dove il tratto è più difficile. Si scaricano quando guardi la zona (da zoom 10) e restano sul telefono 14 giorni. Non sono ufficiali: possono mancare o essere vecchi. In Svizzera usa il livello swisstopo.",
     kind: 'geojson',
@@ -99,6 +102,7 @@ export const OVERLAYS = [
   },
   {
     id: 'wildlife',
+    age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',
     title: 'Zone di quiete della fauna',
     info: "Zone di protezione della fauna selvatica (Wildruhezonen) e bandite di caccia della Svizzera: in inverno i corridoi di salita e discesa vanno tenuti fuori da qui, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
     kind: 'raster',
@@ -112,6 +116,7 @@ export const OVERLAYS = [
   },
   {
     id: 'paths',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Sentieri evidenziati',
     info: 'Sentieri escursionistici, alpini e di montagna di swisstopo, ben visibili sopra la mappa. Solo in Svizzera.',
     kind: 'raster',

@@ -263,7 +263,7 @@ function setOverlayOpacity(o, v) {
 }
 
 // Età dei dati di ogni livello, mostrata sotto il titolo nel menu.
-const ages = {};
+const ages = Object.fromEntries(OVERLAYS.filter((o) => o.age).map((o) => [o.id, o.age]));
 export function setAge(id, text) {
   ages[id] = text;
   const el = document.querySelector(`[data-age="${id}"]`);
