@@ -13,6 +13,7 @@ import { initSkiRoutes } from './skiroutes.js';
 import { initAvalancheMap } from './avalmap.js';
 import { initStations } from './stations.js';
 import { initSearch } from './search.js';
+import { snowProtocol, snowTiles, snowState, setSnowDate, ensureSnowDate, shiftDay, isoDay, SNOW_MAXZ } from './snow.js';
 import { initOffline } from './offline.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
@@ -56,6 +57,7 @@ function runJob(job) {
     slopeWorkers[rr++ % slopeWorkers.length].postMessage({ id, job });
   });
 }
+maplibregl.addProtocol('snow', snowProtocol);
 maplibregl.addProtocol('slope', (params) => {
   // slope://z/x/y
   const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
@@ -158,6 +160,9 @@ function buildStyle() {
       sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Stazioni © MeteoSvizzera' };
       layers.push({ id: `${o.id}-dot`, type: 'circle', source: o.id, layout: { visibility }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 11, 9], 'circle-color': '#ffd24a', 'circle-stroke-color': '#0b1f16', 'circle-stroke-width': 2.5, 'circle-opacity': s.opacity, 'circle-stroke-opacity': s.opacity } });
       layers.push({ id: `${o.id}-label`, type: 'symbol', source: o.id, minzoom: 6, layout: { visibility, 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-offset': [0, -1.3], 'text-allow-overlap': false }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b1f16', 'text-halo-width': 2, 'text-opacity': s.opacity } });
+    } else if (o.kind === 'snow') {
+      sources[o.id] = { type: 'raster', tiles: [snowTiles(o.product, snowState.date || shiftDay(isoDay(Date.now()), -4))], tileSize: 256, maxzoom: SNOW_MAXZ, attribution: o.attribution };
+      layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -231,6 +236,10 @@ map.on('moveend', () => {
   settings.view = { center: [+c.lng.toFixed(5), +c.lat.toFixed(5)], zoom: +map.getZoom().toFixed(2), bearing: +map.getBearing().toFixed(1) };
   saveSettings();
 });
+
+// ---------- Neve dal satellite: data delle tessere ----------
+snowState.listeners.push((d) => { for (const o of OVERLAYS) if (o.kind === 'snow') map.getSource(o.id)?.setTiles([snowTiles(o.product, d)]); });
+ensureSnowDate();
 
 // ---------- Pannello livelli ----------
 const panel = document.getElementById('layers-panel');
@@ -307,6 +316,25 @@ function renderPanel() {
         <input type="range" min="5" max="100" step="5" value="${Math.round(s.opacity * 100)}" aria-label="Opacità di ${o.title}">
         <output>${Math.round(s.opacity * 100)}%</output>
       </label>`;
+    if (o.kind === 'snow' && o.product === 'fsc') {
+      const row = document.createElement('div');
+      row.className = 'snow-date';
+      row.innerHTML = '<button type="button" class="chip" data-d="-1" aria-label="Giorno prima">‹</button><span></span><button type="button" class="chip" data-d="1" aria-label="Giorno dopo">›</button>';
+      const label = row.querySelector('span');
+      const upd = () => {
+        const d = snowState.date;
+        label.textContent = d ? `Foto fino al ${new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'cerco la data…';
+        row.querySelector('[data-d="1"]').disabled = !d || d >= (snowState.latest || isoDay(Date.now()));
+      };
+      row.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (b && snowState.date) setSnowDate(shiftDay(snowState.date, +b.dataset.d));
+      });
+      snowState.listeners.push(upd);
+      upd();
+      ensureSnowDate().then(upd);
+      li.querySelector('.overlay-head').after(row);
+    }
     const check = li.querySelector('input[type=checkbox]');
     const opacity = li.querySelector('.opacity');
     const range = li.querySelector('input[type=range]');

@@ -335,3 +335,8 @@ body.searching .brand { display: none; }
 .st-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--bg); }
 .st-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg); }
 .st-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg); }
+.snow-date { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; color: var(--muted); font-size: 14px; }
+.snow-date span { flex: 1; text-align: center; }
+.snow-date .chip { min-width: 40px; }
+.snow-date .chip:disabled { opacity: .35; }
+.av-snow { background: #bfe9ff; }
