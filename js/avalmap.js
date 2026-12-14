@@ -53,7 +53,7 @@ export function initAvalancheMap({ map, id = 'avalanche', onAge, toast }) {
   }
 
   function update() {
-    if (map.getLayoutProperty(`${id}-fill`, 'visibility') !== 'visible' || map.getZoom() < MIN_ZOOM) return;
+    if (!map.getLayer(`${id}-fill`) || map.getLayoutProperty(`${id}-fill`, 'visibility') !== 'visible' || map.getZoom() < MIN_ZOOM) return;
     const b = map.getBounds();
     for (const code of servicesIn([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) {
       if (done.has(code)) continue;
