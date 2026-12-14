@@ -35,3 +35,17 @@ test('zona da geojson', () => {
   assert.equal(zoneInGeojson(g, 45.5, 7.5), 'X-1');
   assert.equal(zoneInGeojson(g, 47, 7.5), null);
 });
+
+import { zoneLevels, zoneFeatures, servicesIn } from '../js/avalmap.js';
+test('livello mappa: grado più alto per zona, poligoni validi oggi, servizi nel riquadro', () => {
+  const lv = zoneLevels(json);
+  assert.equal(lv.get('IT-23-AO-20').level, 4);
+  const geo = { features: [
+    { properties: { id: 'IT-23-AO-20' }, geometry: { type: 'Polygon', coordinates: [] } },
+    { properties: { id: 'X', end_date: '2020-01-01' }, geometry: { type: 'Polygon', coordinates: [] } },
+    { properties: { id: 'Y' }, geometry: { type: 'Polygon', coordinates: [] } },
+  ] };
+  const f = zoneFeatures(geo, lv, '2026-02-15');
+  assert.deepEqual(f.map((x) => [x.properties.id, x.properties.level]), [['IT-23-AO-20', 4], ['Y', 0]]);
+  assert.ok(servicesIn([7, 45.9, 7.5, 46.0]).includes('IT-23'));
+});

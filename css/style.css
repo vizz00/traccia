@@ -295,3 +295,9 @@ body {
 @media (min-width: 700px) { .draw-bar { left: 50%; right: auto; width: 440px; transform: translateX(-50%); } }
 .draw-link { font-size: 12px; color: var(--accent); text-decoration: underline; }
 .draw-actions .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+.overlay-age { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.overlay-age[hidden] { display: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,.4); }

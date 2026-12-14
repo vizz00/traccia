@@ -60,6 +60,15 @@ export const OVERLAYS = [
     opacity: 0.5,
   },
   {
+    id: 'avalanche',
+    title: 'Bollettino valanghe',
+    info: "Colora ogni zona con il grado di pericolo più alto del bollettino di oggi, secondo la scala europea (1 debole … 5 molto forte). Il pericolo cambia con la quota e l'esposizione: tocca una zona per il bollettino completo. Dati ufficiali EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0). Previsione su larga scala: il pericolo locale va valutato sul posto.",
+    kind: 'avalanche',
+    legend: [['#ccff66', '1 debole'], ['#ffff00', '2 moderato'], ['#ff9900', '3 marcato'], ['#ff0000', '4 forte'], ['#1a1a1a', '5 molto forte'], ['#9aa5a0', 'senza bollettino']],
+    on: false,
+    opacity: 0.55,
+  },
+  {
     id: 'ski-tour',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',

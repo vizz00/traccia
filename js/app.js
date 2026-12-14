@@ -10,6 +10,7 @@ import { initGita } from './gita.js';
 import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
 import { initSkiRoutes } from './skiroutes.js';
+import { initAvalancheMap } from './avalmap.js';
 import { initOffline } from './offline.js';
 import { OSM_SOURCE, GLYPHS, osmGround, osmLines, osmLabels, contourLabels } from './osm-style.js';
 
@@ -141,6 +142,11 @@ function buildStyle() {
       sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© OpenStreetMap' };
       layers.push({ id: `${o.id}-casing`, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 5, 'line-opacity': s.opacity } });
       layers.push({ id: o.id, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f26b1d', 'line-width': 2.6, 'line-opacity': s.opacity, 'line-dasharray': ['case', ['in', ['get', 'difficulty'], ['literal', ['hard', 'extreme', 'expert', 'advanced', 'difficult']]], ['literal', [2, 1.5]], ['literal', [1, 0]]] } });
+    } else if (o.kind === 'avalanche') {
+      sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Bollettini © servizi valanghe, EAWS (CC BY 4.0)' };
+      const col = ['match', ['get', 'level'], 1, '#ccff66', 2, '#ffff00', 3, '#ff9900', 4, '#ff0000', 5, '#1a1a1a', '#9aa5a0'];
+      layers.push({ id: `${o.id}-fill`, type: 'fill', source: o.id, layout: { visibility }, paint: { 'fill-color': col, 'fill-opacity': ['case', ['==', ['get', 'level'], 0], s.opacity * 0.3, s.opacity] } });
+      layers.push({ id: `${o.id}-line`, type: 'line', source: o.id, layout: { visibility }, paint: { 'line-color': '#fff', 'line-width': 1, 'line-opacity': Math.min(1, s.opacity + 0.2) } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -228,19 +234,34 @@ function setBase(id) {
   offline?.refresh();
 }
 
+const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : [o.id]);
+
 function setOverlayOn(o, on) {
   settings.overlays[o.id].on = on;
-  for (const id of o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : [o.id]) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  for (const id of layerIds(o)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   if (o.kind === 'geojson' && on) skiRoutes.update();
+  if (o.kind === 'avalanche' && on) avalMap.update();
   saveSettings();
   offline?.refresh();
 }
 
 function setOverlayOpacity(o, v) {
   settings.overlays[o.id].opacity = v;
-  if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
+  if (o.kind === 'avalanche') {
+    map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', ['case', ['==', ['get', 'level'], 0], v * 0.3, v]);
+    map.setPaintProperty(`${o.id}-line`, 'line-opacity', Math.min(1, v + 0.2));
+  } else if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
   saveSettings();
 }
+
+// Età dei dati di ogni livello, mostrata sotto il titolo nel menu.
+const ages = {};
+export function setAge(id, text) {
+  ages[id] = text;
+  const el = document.querySelector(`[data-age="${id}"]`);
+  if (el) { el.textContent = text || ''; el.hidden = !text; }
+}
+const shortDate = (iso) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(new Date(iso));
 
 function renderPanel() {
   baseRow.innerHTML = '';
@@ -265,7 +286,8 @@ function renderPanel() {
         <button type="button" class="info-btn" aria-label="Cosa mostra ${o.title}" aria-expanded="false">i</button>
         <label class="switch"><input type="checkbox" ${s.on ? 'checked' : ''} aria-label="${o.title}"><span></span></label>
       </div>
-      <p class="overlay-info" hidden>${o.info}</p>
+      <p class="overlay-age" data-age="${o.id}" ${ages[o.id] ? '' : 'hidden'}>${ages[o.id] || ''}</p>
+      <p class="overlay-info" hidden>${o.info}${o.legend ? `<span class="legend">${o.legend.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</span>` : ''}</p>
       <label class="opacity" ${s.on ? '' : 'hidden'}>
         <span>Opacità</span>
         <input type="range" min="5" max="100" step="5" value="${Math.round(s.opacity * 100)}" aria-label="Opacità di ${o.title}">
@@ -298,6 +320,8 @@ map.on('click', () => { const s = document.getElementById('gpx-sheet'); if (s) s
 renderPanel();
 const skiRoutes = initSkiRoutes({ map, box: CH_BOUNDS, toast });
 map.once('load', () => skiRoutes.update());
+const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
+map.once('load', () => avalMap.update());
 
 // ---------- Posizione ----------
 const locBtn = document.getElementById('btn-locate');
