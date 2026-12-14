@@ -2,7 +2,6 @@
 // Con "Assistito" ogni tratto segue il percorso a minor sforzo sul rilievo (route.js) evitando
 // i pendii sopra la soglia scelta; i punti si possono trascinare.
 import { toGPX } from './gpx.js';
-import { gridSpec } from './route.js';
 
 const SRC = 'draw';
 const MAXES = [30, 35, 40];
@@ -20,36 +19,6 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     if (MAXES.includes(s.maxDeg)) maxDeg = s.maxDeg;
   } catch { /* default */ }
   const save = () => { try { localStorage.setItem('traccia-draw', JSON.stringify({ assisted, maxDeg })); } catch { /* ok */ } };
-  let corridors = []; // { id, url }
-  function clearCorridors() {
-    for (const c of corridors) { if (map.getLayer(c.id)) map.removeLayer(c.id); if (map.getSource(c.id)) map.removeSource(c.id); URL.revokeObjectURL(c.url); }
-    corridors = [];
-    $('draw-corr')?.setAttribute('aria-pressed', 'false');
-  }
-  async function showCorridors() {
-    if (corridors.length) { clearCorridors(); return; }
-    if (wp.length < 2) return;
-    const btnC = $('draw-corr');
-    btnC.setAttribute('aria-pressed', 'true');
-    btnC.disabled = true;
-    const pairs = wp.slice(0, -1).map((a, i) => [a, wp[i + 1]]).slice(0, 6);
-    const mine = wp.length;
-    try {
-      for (const [k, [a, b]] of pairs.entries()) {
-        const { data } = await runJob({ type: 'corridor', a, b, maxDeg });
-        if (wp.length !== mine) return;
-        const spec = gridSpec(a, b);
-        const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
-        const id = `draw-cor-${k}`;
-        map.addSource(id, { type: 'image', url, coordinates: [[spec.west, spec.north], [spec.east, spec.north], [spec.east, spec.south], [spec.west, spec.south]] });
-        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0.3, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, 'draw-casing');
-        corridors.push({ id, url });
-      }
-    } catch {
-      clearCorridors();
-      toast('Corridoio non calcolabile qui (rilievo non disponibile o tratto troppo lungo).');
-    } finally { btnC.disabled = false; }
-  }
   let warned = false, suppressClick = 0, drag = null;
 
   function ensure() {
@@ -84,8 +53,6 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     $('draw-assist').textContent = assisted ? 'Assistito' : 'Libero';
     $('draw-max').textContent = `Max ${maxDeg}°`;
     $('draw-max').hidden = !assisted;
-    $('draw-corr').hidden = !assisted;
-    $('draw-corr').disabled = wp.length < 2 || segs.some((x) => x.state === 'pending');
   }
 
   async function fill(i) {
@@ -122,7 +89,6 @@ export function initDraw({ map, toast, openGpx, runJob }) {
   map.on('click', (e) => {
     if (!on || Date.now() < suppressClick) return;
     if (map.getLayer('draw-pts') && map.queryRenderedFeatures(e.point, { layers: ['draw-pts'] }).length) return;
-    clearCorridors();
     wp.push([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]);
     if (wp.length > 1) fill(wp.length - 2);
     refresh();
@@ -134,7 +100,6 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     const f = e.features?.[0];
     if (!f) return;
     e.preventDefault();
-    clearCorridors();
     drag = { i: f.properties.i };
     map.dragPan.disable();
   };
@@ -162,17 +127,15 @@ export function initDraw({ map, toast, openGpx, runJob }) {
   map.on('mouseup', endDrag);
   map.on('touchend', endDrag);
 
-  $('draw-undo').addEventListener('click', () => { clearCorridors(); wp.pop(); segs.pop(); refresh(); });
-  $('draw-loop').addEventListener('click', () => { clearCorridors(); wp.push(wp[0]); fill(wp.length - 2); refresh(); });
+  $('draw-undo').addEventListener('click', () => { wp.pop(); segs.pop(); refresh(); });
+  $('draw-loop').addEventListener('click', () => { wp.push(wp[0]); fill(wp.length - 2); refresh(); });
   $('draw-assist').addEventListener('click', () => { assisted = !assisted; save(); refresh(); });
-  $('draw-corr').addEventListener('click', showCorridors);
-  $('draw-max').addEventListener('click', () => { clearCorridors(); maxDeg = MAXES[(MAXES.indexOf(maxDeg) + 1) % MAXES.length]; save(); refresh(); });
-  $('draw-cancel').addEventListener('click', () => { clearCorridors(); wp = []; segs = []; refresh(); setOn(false); });
+  $('draw-max').addEventListener('click', () => { maxDeg = MAXES[(MAXES.indexOf(maxDeg) + 1) % MAXES.length]; save(); refresh(); });
+  $('draw-cancel').addEventListener('click', () => { wp = []; segs = []; refresh(); setOn(false); });
   $('draw-done').addEventListener('click', () => {
     if (wp.length < 2) return;
     const name = 'Traccia disegnata';
     const text = toGPX(name, allCoords().map(([lon, lat]) => ({ lat, lon })));
-    clearCorridors();
     wp = []; segs = [];
     refresh();
     setOn(false);

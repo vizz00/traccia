@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { corridor, findPath, slopeCost, simplify, gridSpec, cellToLonLat, lonLatToCell } from '../js/route.js';
+import { findPath, slopeCost, simplify, gridSpec, cellToLonLat, lonLatToCell } from '../js/route.js';
 
 // Montagna finta: una parete ripida (60°) al centro con un solo varco a destra.
 function wall(nx = 61, ny = 41, gap = 52) {
@@ -53,17 +53,4 @@ test('griglia: celle <= maxSide e conversione di andata e ritorno', () => {
   const [c, r] = lonLatToCell(spec, 7.1, 46.1);
   const [lon, lat] = cellToLonLat(spec, c, r);
   assert.ok(Math.abs(lon - 7.1) < 0.01 && Math.abs(lat - 46.1) < 0.01);
-});
-
-test('corridoio: contiene il percorso migliore, si allarga col margine, non entra nella parete', () => {
-  const g = { h: new Float32Array(60 * 40), nx: 60, ny: 40, cellX: 10, cellY: 10 };
-  const narrow = corridor(g, [3, 20], [56, 20], { extra: 12 });
-  const wide = corridor(g, [3, 20], [56, 20], { extra: 80 });
-  const count = (m) => m.mask.reduce((a, b) => a + b, 0);
-  assert.equal(narrow.mask[20 * 60 + 30], 1);
-  assert.ok(count(wide) > count(narrow));
-  const w = wall();
-  const c = corridor(w, [5, 30], [55, 30], { maxDeg: 35, slack: 1.3 });
-  assert.equal(c.mask[30 * w.nx + 30], 0, 'la parete è fuori');
-  assert.equal(c.mask[8 * w.nx + 30], 1, 'il varco è dentro');
 });

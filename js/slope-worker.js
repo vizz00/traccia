@@ -4,7 +4,7 @@
 import { heightsFromRgba, upsampleHeights, slopeFromHeights, terrainAt, lonLatToTile } from './slope.js';
 import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
-import { findPath, corridor, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
+import { findPath, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
 import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
 let emptyPng = null;
@@ -197,18 +197,6 @@ async function route({ a, b, maxDeg }) {
   return out.buffer;
 }
 
-// Corridoio tra a e b come immagine PNG (verde trasparente) sul rettangolo di gridSpec(a, b).
-async function corridorImage({ a, b, maxDeg }) {
-  const { spec, grid } = await gridFor(a, b);
-  const res = corridor(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
-  if (!res) throw new Error('nessun corridoio');
-  const px = new Uint8ClampedArray(spec.nx * spec.ny * 4);
-  for (let i = 0; i < res.mask.length; i++) if (res.mask[i]) px.set([31, 191, 95, 255], i * 4);
-  const canvas = new OffscreenCanvas(spec.nx, spec.ny);
-  canvas.getContext('2d').putImageData(new ImageData(px, spec.nx, spec.ny), 0, 0);
-  return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
-}
-
 // Carte swisstopo oltre confine: dove la carta non ha dati è tutta bianca. Si rende trasparente
 // ogni quadratino di BLOCK×BLOCK pixel completamente bianco, ma solo fuori dal confine svizzero
 // (dentro, il bianco è carta vera).
@@ -309,7 +297,7 @@ async function chTile({ url, z, x, y, ring }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : job.type === 'corridor' ? await corridorImage(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
