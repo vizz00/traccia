@@ -49,11 +49,18 @@ test('ricerca: risultati puliti, senza doppioni né senza nome', () => {
   assert.match(searchUrl('a b', { lat: 46, lng: 7 }), /q=a\+b.*lat=46\.000/);
 });
 
-import { italianFeatures } from '../js/stations.js';
-test('stazioni italiane -> punti con etichetta temperatura', () => {
-  const f = italianFeatures({ stations: [{ id: 'PIE-004', name: 'Alpe', region: 'Piemonte', lat: 45.1, lon: 7.2, ele: 2100, temp: -2.8, snow: 40, time: '2026-12-14T10:10:00.000Z' }, { id: 'x', lat: null, lon: 1 }] });
+import { networkFeatures, romeToUtc } from '../js/stations.js';
+test('rete di stazioni: punti con etichetta, niente doppioni, ora italiana -> UTC', () => {
+  const have = [{ geometry: { coordinates: [7.2, 45.1] } }];
+  const f = networkFeatures({ stations: [
+    { id: 'a:b', n: ' Pila ', alt: 2250, lat: 45.669, lon: 7.321, t: -2.8, avg: 5, gust: 8, dir: 14, snow: 34, ts: '2026-12-14 13:00:42' },
+    { id: 'dup', n: 'Doppione', lat: 45.1001, lon: 7.2001, t: 1 },
+    { id: 'x', lat: null, lon: 1 },
+  ] }, have);
   assert.equal(f.length, 1);
   assert.equal(f[0].properties.label, '-3°');
-  assert.equal(f[0].properties.src, 'Piemonte');
-  assert.match(popupHtml(f[0].properties, { snow: 40, time: new Date() }), /ARPA Piemonte/);
+  assert.equal(f[0].properties.name, 'Pila');
+  assert.equal(f[0].properties.time, '2026-12-14T12:00:42.000Z');
+  assert.equal(romeToUtc('2026-07-14 12:30:00'), '2026-07-14T10:30:00.000Z');
+  assert.match(popupHtml(f[0].properties, { snow: 34, time: new Date() }), /rete di stazioni/);
 });

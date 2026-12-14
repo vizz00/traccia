@@ -70,15 +70,39 @@ export function parseNow(text) {
 const compass = (d) => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round((((d % 360) + 360) % 360) / 45) % 8];
 const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(d);
 
-// Stazioni italiane dal file data/stations-it.json (aggiornato ogni 30 minuti da GitHub Actions).
-export function italianFeatures(json) {
+// Altre stazioni (Valle d'Aosta, Piemonte, Lombardia, SLF): le legge lo stesso servizio gratuito di Polvere
+// (Cloudflare Worker) con i permessi che i siti originali non danno.
+// Dati: Dati Meteo Asti (CC BY 2.5 IT), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
+export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
+
+// "2026-12-14 13:00:42" (ora locale italiana) -> ISO UTC
+export function romeToUtc(s) {
+  if (!s) return null;
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) { const d = new Date(s); return Number.isNaN(d.getTime()) ? null : d.toISOString(); }
+  const naive = new Date(`${String(s).replace(' ', 'T')}Z`);
+  if (Number.isNaN(naive.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(naive);
+  const g = (t) => +parts.find((p) => p.type === t).value;
+  const asRome = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'));
+  return new Date(naive.getTime() - (asRome - Date.UTC(naive.getUTCFullYear(), naive.getUTCMonth(), naive.getUTCDate(), naive.getUTCHours(), naive.getUTCMinutes()))).toISOString();
+}
+
+const rad = (d) => (d * Math.PI) / 180;
+const distM = (a, b) => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(b[1] - a[1]) / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2));
+
+// Risposta del servizio -> punti, senza quelli già presenti (stessa posizione entro 200 m, es. MeteoSvizzera).
+export function networkFeatures(json, existing = []) {
   const out = [];
+  const have = existing.map((f) => f.geometry.coordinates);
   for (const st of json?.stations || []) {
     if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
-    out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [st.lon, st.lat] }, properties: {
-      abbr: st.id, name: st.name, ele: st.ele ?? null, src: st.region || 'Italia',
-      label: st.temp != null ? `${Math.round(st.temp)}°` : '',
-      temp: st.temp ?? null, wind: st.wind ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, time: st.time || '',
+    const c = [st.lon, st.lat];
+    if (have.some((h) => distM(h, c) < 200)) continue;
+    have.push(c);
+    out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {
+      abbr: String(st.id), name: String(st.n || '').trim(), ele: st.alt ?? null, src: 'rete',
+      label: st.t != null ? `${Math.round(st.t)}°` : '',
+      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, time: romeToUtc(st.ts) || '',
     } });
   }
   return out;
@@ -86,7 +110,7 @@ export function italianFeatures(json) {
 
 export function popupHtml(p, d) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const head = `<strong>${esc(p.name)}</strong><br><small>${p.ele ?? '?'} m · ${esc(p.src && p.src !== 'CH' ? `ARPA ${p.src}` : 'MeteoSvizzera')}</small>`;
+  const head = `<strong>${esc(p.name)}</strong><br><small>${p.ele ?? '?'} m · ${p.src === 'rete' ? 'rete di stazioni' : 'MeteoSvizzera'}</small>`;
   if (!d) return `${head}<p>Misure non disponibili ora.</p>`;
   const rows = [];
   if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1)} °C</b>`);
@@ -115,16 +139,16 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       map.getSource(id)?.setData(gj);
       loaded = true;
       try {
-        const it = await (await fetch('data/stations-it.json', { cache: 'no-cache' })).json();
-        gj.features.push(...italianFeatures(it));
+        const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const [a, b] = await Promise.all([get(NETWORK_URL), get(`${NETWORK_URL}?p=2`)]);
+        const all = { stations: [...(a?.stations || []), ...(b?.stations || [])] };
+        gj.features.push(...networkFeatures(all, gj.features));
         map.getSource(id)?.setData(gj);
-        const t = it.stations.map((x) => x.time).filter(Boolean).sort().pop();
-        if (t) onAge?.(new Date(t));
-      } catch { /* solo Svizzera */ }
+      } catch { /* resta la Svizzera */ }
       try {
         const { map: latest, time } = parseLatest(await text(LATEST_URL));
         for (const f of gj.features) {
-          if (f.properties.src) continue; // italiane: l'etichetta c'è già
+          if (f.properties.src) continue; // le altre hanno già l'etichetta
           const v = latest.get(f.properties.abbr);
           f.properties.label = v && v.temp != null ? `${Math.round(v.temp)}°` : '';
         }
@@ -140,7 +164,7 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
   map.on('click', `${id}-dot`, async (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    if (p.src && p.src !== 'CH') {
+    if (p.src === 'rete') {
       new maplibregl.Popup({ closeButton: true, maxWidth: '260px', className: 'st-popup' }).setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p, fromProps(p))).addTo(map);
       return;
     }
