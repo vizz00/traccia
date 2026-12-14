@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { snowFraction, recolor, lonLatToTilePx, latestDate, sampleSnow, snowSummary, parseSnowUrl, snowTiles, shiftDay, gibsUrl } from '../js/snow.js';
+import { snowFraction, recolor, lonLatToTilePx, latestDate, sampleSnow, snowSummary, parseSnowUrl, snowTiles, shiftDay, gibsUrl, composite } from '../js/snow.js';
 
 test('frazione dal colore', () => {
   assert.equal(snowFraction(240, 240, 130, 255), 10);
@@ -41,4 +41,11 @@ test('neve sulla traccia e riassunto', async () => {
   const s = snowSummary([0, 0, 50, 90, 90], [0, 100, 200, 300, 400], [1500, 1700, 2000, 2200, 2400]);
   assert.equal(Math.round(s.pct * 100), 50);
   assert.equal(s.lowEle, 2000);
+});
+test('unione dei giorni: il più recente vince, i buchi si riempiono', () => {
+  const a = new Uint8ClampedArray([240, 150, 130, 255, 0, 0, 0, 0]);
+  const b = new Uint8ClampedArray([240, 210, 130, 255, 240, 180, 130, 255]);
+  const o = composite([a, b]);
+  assert.deepEqual([...o.slice(0, 4)], [240, 150, 130, 255]);
+  assert.deepEqual([...o.slice(4, 8)], [240, 180, 130, 255]);
 });

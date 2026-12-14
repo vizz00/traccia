@@ -245,7 +245,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non disponibile (rete o fonte non raggiungibile).</p>';
     else {
       const m = n.sum;
-      b = `<p class="gita-sub">Foto del ${fmtDay(n.date)}: il satellite vede neve su ${Math.round((m.pct ?? 0) * 100)}% della traccia (${(m.snow / 1000).toFixed(1).replace('.', ',')} km su ${(m.valid / 1000).toFixed(1).replace('.', ',')}).${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>
+      b = `<p class="gita-sub">Foto fino al ${fmtDay(n.date)} (ultimi 4 giorni): il satellite vede neve su ${Math.round((m.pct ?? 0) * 100)}% della traccia (${(m.snow / 1000).toFixed(1).replace('.', ',')} km su ${(m.valid / 1000).toFixed(1).replace('.', ',')}).${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>
         <p class="gita-note">Nel profilo la neve è la linea azzurra sul terreno. Pixel di circa 400 m: dà la tendenza, non il singolo pendio. Dove il satellite non vede neve il terreno è nudo oppure sotto le nuvole (non si distinguono), e il bosco può nasconderla. I ghiacciai non sono distinti. Fonte: NASA GIBS, VIIRS. Cambia giorno dal menu dei livelli.</p>`;
     }
     return section('snow', 'Neve dal satellite', 'av-snow', b, sum);

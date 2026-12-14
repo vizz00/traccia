@@ -63,7 +63,7 @@ export const OVERLAYS = [
   {
     id: 'snow',
     title: 'Neve dal satellite',
-    info: "Dove il satellite (VIIRS, NASA) ha visto neve nell'ultimo passaggio utile: azzurro, più intenso dove la copertura è maggiore. Un pixel misura circa 400 m: mostra la tendenza, non il singolo pendio. Dove non c'è colore il terreno è nudo oppure coperto da nuvole (non si distinguono); il bosco può nascondere la neve. Con le frecce scegli il giorno. Fonte: NASA GIBS, dati aperti.",
+    info: "Dove il satellite (VIIRS, NASA) ha visto neve negli ultimi 4 giorni (il giorno scelto e i 3 prima: dove oggi ci sono nuvole si usa la foto precedente): azzurro, più intenso dove la copertura è maggiore. Un pixel misura circa 400 m: mostra la tendenza, non il singolo pendio. Dove non c'è colore il terreno è nudo oppure coperto da nuvole (non si distinguono); il bosco può nascondere la neve. Con le frecce scegli il giorno. Fonte: NASA GIBS, dati aperti.",
     kind: 'snow',
     attribution: 'Neve © NASA GIBS / VIIRS',
     on: false,

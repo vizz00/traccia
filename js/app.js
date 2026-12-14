@@ -287,7 +287,7 @@ function renderPanel() {
       const label = row.querySelector('span');
       const upd = () => {
         const d = snowState.date;
-        label.textContent = d ? `Foto del ${new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'cerco la data…';
+        label.textContent = d ? `Foto fino al ${new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'cerco la data…';
         row.querySelector('[data-d="1"]').disabled = !d || d >= isoDay(Date.now());
       };
       row.addEventListener('click', (e) => {

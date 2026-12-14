@@ -4,6 +4,7 @@
 
 export const SNOW_LAYER = 'VIIRS_NOAA20_NDSI_Snow_Cover';
 export const SNOW_MAXZ = 8; // GIBS: GoogleMapsCompatible_Level8
+export const SNOW_DAYS = 4; // la foto di un giorno ha buchi (nuvole, orbita): si riempiono con i 3 giorni prima
 export const SNOW_MIN_FRAC = 30; // da qui in su un pixel conta come "neve"
 const BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 export const SNOW_HOST = 'gibs.earthdata.nasa.gov';
@@ -49,7 +50,7 @@ export const shiftDay = (date, n) => isoDay(Date.parse(date + 'T00:00:00Z') + n 
 
 // Data più recente con tessere pubblicate (oggi è spesso ancora vuoto: si scende fino a 6 giorni).
 export async function latestDate(fetchFn, now = Date.now()) {
-  for (let n = 0; n < 7; n++) {
+  for (let n = 1; n < 8; n++) { // oggi il satellite non è ancora passato: si parte da ieri
     const d = isoDay(now - n * 864e5);
     try {
       const r = await fetchFn(gibsUrl(d, 6, 33, 22));
@@ -92,6 +93,17 @@ export function snowSummary(frac, d, ele) {
   return { total, snow, valid, pct: valid ? snow / valid : null, lowEle: low };
 }
 
+// Unisce le foto di più giorni (la più recente per prima): dove manca neve si prende il giorno prima.
+export function composite(layers) {
+  const out = new Uint8ClampedArray(layers[0].length);
+  for (let i = 0; i < out.length; i += 4) {
+    for (const l of layers) {
+      if (l[i + 3] >= 128) { out[i] = l[i]; out[i + 1] = l[i + 1]; out[i + 2] = l[i + 2]; out[i + 3] = l[i + 3]; break; }
+    }
+  }
+  return out;
+}
+
 // ---- Parte che usa il browser (non testata a mano: serve la rete) ----
 export const snowState = { date: null, listeners: [] };
 export function setSnowDate(d) { snowState.date = d; snowState.listeners.forEach((f) => f(d)); }
@@ -106,12 +118,19 @@ export async function fetchSnowTile(date, z, x, y) {
   if (!r.ok) throw new Error(`neve ${r.status}`);
   return createImageBitmap(await r.blob());
 }
-export async function snowPixels(date, z, x, y) {
+async function dayPixels(date, z, x, y) {
   const bmp = await fetchSnowTile(date, z, x, y);
   const c = new OffscreenCanvas(bmp.width, bmp.height);
   const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0);
   return g.getImageData(0, 0, bmp.width, bmp.height).data;
+}
+export async function snowPixels(date, z, x, y) {
+  const days = Array.from({ length: SNOW_DAYS }, (_, n) => shiftDay(date, -n));
+  const got = await Promise.all(days.map((d) => dayPixels(d, z, x, y).catch(() => null)));
+  const ok = got.filter(Boolean);
+  if (!ok.length) throw new Error('neve: nessuna foto');
+  return composite(ok);
 }
 // Protocollo MapLibre: tessera ricolorata come PNG.
 export async function snowProtocol(params) {
