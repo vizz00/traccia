@@ -15,7 +15,7 @@ export const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
-  'gibs.earthdata.nasa.gov',
+  'sh.dataspace.copernicus.eu',
 ];
 
 // Tessere swisstopo ritagliate sul confine svizzero (vedi chmask.js e slope-worker.js).
@@ -63,9 +63,20 @@ export const OVERLAYS = [
   {
     id: 'snow',
     title: 'Neve dal satellite',
-    info: "Dove il satellite (VIIRS, NASA) ha visto neve negli ultimi 4 giorni (il giorno scelto e i 3 prima: dove oggi ci sono nuvole si usa la foto precedente): azzurro, più intenso dove la copertura è maggiore. Un pixel misura circa 400 m: mostra la tendenza, non il singolo pendio. Dove non c'è colore il terreno è nudo oppure coperto da nuvole (non si distinguono); il bosco può nascondere la neve. Con le frecce scegli il giorno. Fonte: NASA GIBS, dati aperti.",
+    info: "Dove Sentinel-2 (Copernicus) ha visto neve, a 20 m, anche sotto il bosco: azzurro, più intenso dove la copertura è maggiore. Per ogni punto vale la foto più recente degli ultimi 6 giorni; dove non c'è colore il terreno è nudo oppure le nuvole hanno coperto tutto (la gita lo distingue). Il dato arriva con qualche giorno di ritardo: non vede la neve caduta oggi. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
     kind: 'snow',
-    attribution: 'Neve © NASA GIBS / VIIRS',
+    product: 'fsc',
+    attribution: 'Contains modified Copernicus Sentinel data / CLMS',
+    on: false,
+    opacity: 0.85,
+  },
+  {
+    id: 'wetsnow',
+    title: 'Neve bagnata (radar)',
+    info: "Dove il radar di Sentinel-1 vede neve bagnata (in primavera è il segnale di pericolo valanghe da scivolamento): il radar vede anche di notte e con le nuvole, a 60 m. D'inverno, con neve asciutta, di solito non c'è niente da vedere. Stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
+    kind: 'snow',
+    product: 'sws',
+    attribution: 'Contains modified Copernicus Sentinel data / CLMS',
     on: false,
     opacity: 0.8,
   },

@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v40';
+const VERSION = 'v41';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -51,7 +51,7 @@ const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
-  'gibs.earthdata.nasa.gov',
+  'sh.dataspace.copernicus.eu',
 ];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const NET_WAIT_MS = 3000;

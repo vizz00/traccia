@@ -144,8 +144,8 @@ function buildStyle() {
       layers.push({ id: `${o.id}-casing`, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 5, 'line-opacity': s.opacity } });
       layers.push({ id: o.id, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f26b1d', 'line-width': 2.6, 'line-opacity': s.opacity, 'line-dasharray': ['case', ['in', ['get', 'difficulty'], ['literal', ['hard', 'extreme', 'expert', 'advanced', 'difficult']]], ['literal', [2, 1.5]], ['literal', [1, 0]]] } });
     } else if (o.kind === 'snow') {
-      sources.snow = { type: 'raster', tiles: [snowTiles(snowState.date || shiftDay(isoDay(Date.now()), -1))], tileSize: 256, maxzoom: SNOW_MAXZ, attribution: o.attribution };
-      layers.push({ id: o.id, type: 'raster', source: 'snow', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
+      sources[o.id] = { type: 'raster', tiles: [snowTiles(o.product, snowState.date || shiftDay(isoDay(Date.now()), -4))], tileSize: 256, maxzoom: SNOW_MAXZ, attribution: o.attribution };
+      layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -221,7 +221,7 @@ map.on('moveend', () => {
 });
 
 // ---------- Neve dal satellite: data delle tessere ----------
-snowState.listeners.push((d) => { map.getSource('snow')?.setTiles([snowTiles(d)]); });
+snowState.listeners.push((d) => { for (const o of OVERLAYS) if (o.kind === 'snow') map.getSource(o.id)?.setTiles([snowTiles(o.product, d)]); });
 ensureSnowDate();
 
 // ---------- Pannello livelli ----------
@@ -280,7 +280,7 @@ function renderPanel() {
         <input type="range" min="5" max="100" step="5" value="${Math.round(s.opacity * 100)}" aria-label="Opacità di ${o.title}">
         <output>${Math.round(s.opacity * 100)}%</output>
       </label>`;
-    if (o.kind === 'snow') {
+    if (o.kind === 'snow' && o.product === 'fsc') {
       const row = document.createElement('div');
       row.className = 'snow-date';
       row.innerHTML = '<button type="button" class="chip" data-d="-1" aria-label="Giorno prima">‹</button><span></span><button type="button" class="chip" data-d="1" aria-label="Giorno dopo">›</button>';
@@ -288,7 +288,7 @@ function renderPanel() {
       const upd = () => {
         const d = snowState.date;
         label.textContent = d ? `Foto fino al ${new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'cerco la data…';
-        row.querySelector('[data-d="1"]').disabled = !d || d >= isoDay(Date.now());
+        row.querySelector('[data-d="1"]').disabled = !d || d >= (snowState.latest || isoDay(Date.now()));
       };
       row.addEventListener('click', (e) => {
         const b = e.target.closest('button');

@@ -2,7 +2,7 @@
 import { parseGPX } from './gpx.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
-import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, SNOW_MIN_FRAC } from './snow.js';
+import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, SNOW_MIN_FRAC, SNOW_DAYS } from './snow.js';
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
@@ -239,14 +239,17 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (!n || n.status === 'none') return '';
     let sum = '…';
     if (n.status === 'error') sum = 'non disponibile';
-    else if (n.status === 'ok') sum = n.sum.pct == null ? '–' : `${Math.round(n.sum.pct * 100)}% con neve`;
+    else if (n.status === 'ok') sum = n.sum.pct == null ? 'nuvole' : `${Math.round(n.sum.pct * 100)}% con neve`;
     let b;
+    const km = (m) => (m / 1000).toFixed(1).replace('.', ',');
     if (n.status === 'loading') b = '<p class="gita-sub">Scarico la neve dal satellite…</p>';
-    else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non disponibile (rete o fonte non raggiungibile).</p>';
+    else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non disponibile (rete, fonte o limite mensile di richieste).</p>';
     else {
       const m = n.sum;
-      b = `<p class="gita-sub">Foto fino al ${fmtDay(n.date)} (ultimi 4 giorni): il satellite vede neve su ${Math.round((m.pct ?? 0) * 100)}% della traccia (${(m.snow / 1000).toFixed(1).replace('.', ',')} km su ${(m.valid / 1000).toFixed(1).replace('.', ',')}).${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>
-        <p class="gita-note">Nel profilo la neve è la linea azzurra sul terreno. Pixel di circa 400 m: dà la tendenza, non il singolo pendio. Dove il satellite non vede neve il terreno è nudo oppure sotto le nuvole (non si distinguono), e il bosco può nasconderla. I ghiacciai non sono distinti. Fonte: NASA GIBS, VIIRS. Cambia giorno dal menu dei livelli.</p>`;
+      b = m.clear
+        ? `<p class="gita-sub">Foto Sentinel-2 fino al ${fmtDay(n.date)} (la più recente degli ultimi ${SNOW_DAYS} giorni): neve su ${km(m.snow)} km, terreno nudo su ${km(m.bare)} km${m.cloud ? `, nuvole su ${km(m.cloud)} km (non si sa)` : ''}.${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>`
+        : `<p class="gita-sub">Su questa traccia il satellite non ha una foto limpida negli ultimi ${SNOW_DAYS} giorni (nuvole o nessun dato). Prova un giorno prima dal menu dei livelli.</p>`;
+      b += `<p class="gita-note">Nel profilo: azzurro = neve, marrone = terreno nudo. Pixel di circa 40 m. Copre anche il bosco ma sul bordo delle nuvole può sbagliare. Il dato ha qualche giorno di ritardo e non dice quanta neve c'è (altezza). Fonte: Copernicus Land Monitoring Service, Sentinel-2.</p>`;
     }
     return section('snow', 'Neve dal satellite', 'av-snow', b, sum);
   }
@@ -595,11 +598,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     }
     let snowLine = '';
     if (G.snow?.status === 'ok' && SEC.snow.on) {
-      let run = '';
-      for (let i = 0; i < G.s.length - 1; i++) {
-        const on = G.snow.frac[i] >= SNOW_MIN_FRAC && Number.isFinite(G.ele[i]) && Number.isFinite(G.ele[i + 1]);
-        if (on) run += `${run ? 'L' : 'M'}${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}L${x(G.d[i + 1]).toFixed(1)} ${y(G.ele[i + 1]).toFixed(1)}`;
-        if (!on || i === G.s.length - 2) { if (run) snowLine += `<path d="${run}" fill="none" stroke="#bfe9ff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`; run = ''; }
+      const kinds = [['#bfe9ff', (f) => f >= SNOW_MIN_FRAC], ['#a9743f', (f) => f >= 0 && f < SNOW_MIN_FRAC]];
+      for (const [color, test] of kinds) {
+        let run = '', path = '';
+        for (let i = 0; i < G.s.length - 1; i++) {
+          const on = test(G.snow.frac[i]) && Number.isFinite(G.ele[i]) && Number.isFinite(G.ele[i + 1]);
+          if (on) run += `${run ? 'L' : 'M'}${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}L${x(G.d[i + 1]).toFixed(1)} ${y(G.ele[i + 1]).toFixed(1)}`;
+          if (!on || i === G.s.length - 2) { path += run; run = ''; }
+        }
+        if (path) snowLine += `<path d="${path}" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`;
       }
     }
     let warnBars = '';
