@@ -2,7 +2,7 @@
 import { parseGPX } from './gpx.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
-import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, SNOW_MIN_FRAC, SNOW_DAYS } from './snow.js';
+import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, SNOW_MIN_FRAC } from './snow.js';
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
@@ -34,7 +34,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let avDay = 0; // 0 = oggi, 1 = domani
   // Sezioni a scomparsa: open = aperta, on = disegnata su mappa e profilo. Si ricordano.
   const SEC_KEY = 'traccia-sections';
-  const SEC = { meteo: { open: false, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true }, snow: { open: false, on: true } };
+  const SEC = { meteo: { open: false, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
   try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: sv[k].on !== false }); } catch { /* ok */ }
   const saveSec = () => { try { localStorage.setItem(SEC_KEY, JSON.stringify(SEC)); } catch { /* ok */ } };
   const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
@@ -234,24 +234,18 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   }
   snowState.listeners.push(() => { if (G?.snow && G.snow.status !== 'loading') loadSnow(G); });
   const fmtDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  // Solo a parole e solo dove NON c'è neve (foto Sentinel-2 degli ultimi giorni): niente colori.
   function snowHtml() {
     const n = G.snow;
-    if (!n || n.status === 'none') return '';
-    let sum = '…';
-    if (n.status === 'error') sum = 'non disponibile';
-    else if (n.status === 'ok') sum = n.sum.pct == null ? 'nuvole' : `${Math.round(n.sum.pct * 100)}% con neve`;
-    let b;
+    if (!n || n.status !== 'ok' || !n.sum.clear) return '';
     const km = (m) => (m / 1000).toFixed(1).replace('.', ',');
-    if (n.status === 'loading') b = '<p class="gita-sub">Scarico la neve dal satellite…</p>';
-    else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non raggiungibile ora (o finite le richieste del mese).</p>';
-    else {
-      const m = n.sum;
-      b = m.clear
-        ? `<p class="gita-sub">Foto Sentinel-2 fino al ${fmtDay(n.date)} (la più recente degli ultimi ${SNOW_DAYS} giorni): neve su ${km(m.snow)} km, terreno nudo su ${km(m.bare)} km${m.cloud ? `, nuvole su ${km(m.cloud)} km (non si sa)` : ''}.${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>`
-        : `<p class="gita-sub">Su questa traccia il satellite non ha una foto limpida negli ultimi ${SNOW_DAYS} giorni (nuvole o nessun dato). Prova un giorno prima dal menu dei livelli.</p>`;
-      b += `<p class="gita-note">Nel profilo: azzurro = neve, marrone = terreno nudo. Pixel di circa 40 m, anche sotto il bosco; vicino alle nuvole può sbagliare. Arriva con qualche giorno di ritardo e non dice quanta neve c'è. Fonte: Copernicus Land Monitoring Service, Sentinel-2.</p>`;
-    }
-    return section('snow', 'Neve dal satellite', 'av-snow', b, sum);
+    const flag = n.frac.map((f) => (f >= 0 && f < SNOW_MIN_FRAC ? 1 : 0));
+    const bare = sections(flag, G.d, G.ele, 1, 60, 40);
+    if (!bare.length) return '';
+    const day = fmtDay(n.date);
+    if (n.sum.snow === 0) return `<div class="snow-note"><b>Senza neve</b><p class="gita-sub">Sul percorso il satellite non vede neve (foto del ${day}).</p></div>`;
+    const items = bare.slice(0, 6).map((b) => `<li>km ${km(b.d0)} – ${km(b.d1)} · ${km(b.len)} km${Number.isFinite(b.ele0) ? ` · ${Math.round(b.ele0)}→${Math.round(b.ele1)} m` : ''}</li>`).join('');
+    return `<div class="snow-note"><b>Tratti senza neve</b><ul>${items}</ul><p class="gita-sub">Dal satellite, foto del ${day}.</p></div>`;
   }
   async function loadWind(mine) {
     const e = mine.ele.filter(Number.isFinite);
@@ -596,19 +590,6 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       paths[b] += `M${x(G.d[last]).toFixed(1)} ${base}V${y(G.ele[last]).toFixed(1)}L${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}V${base}Z`;
       last = i;
     }
-    let snowLine = '';
-    if (G.snow?.status === 'ok' && SEC.snow.on) {
-      const kinds = [['#bfe9ff', (f) => f >= SNOW_MIN_FRAC], ['#a9743f', (f) => f >= 0 && f < SNOW_MIN_FRAC]];
-      for (const [color, test] of kinds) {
-        let run = '', path = '';
-        for (let i = 0; i < G.s.length - 1; i++) {
-          const on = test(G.snow.frac[i]) && Number.isFinite(G.ele[i]) && Number.isFinite(G.ele[i + 1]);
-          if (on) run += `${run ? 'L' : 'M'}${x(G.d[i]).toFixed(1)} ${y(G.ele[i]).toFixed(1)}L${x(G.d[i + 1]).toFixed(1)} ${y(G.ele[i + 1]).toFixed(1)}`;
-          if (!on || i === G.s.length - 2) { path += run; run = ''; }
-        }
-        if (path) snowLine += `<path d="${path}" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`;
-      }
-    }
     let warnBars = '';
     if (G.avc) {
       for (let i = 0; i < G.s.length - 1; i++) {
@@ -640,7 +621,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       `<text x="${L - 4}" y="${y(hi - pad) + 4}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(hi - pad)}</text>
        <text x="${L - 4}" y="${y(lo + pad) + 3}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(lo + pad)}</text>
        <line x1="${L}" x2="${W - Rr}" y1="${base}" y2="${base}" stroke="#23503a"/>${ticks}
-       ${snowLine}${warnBars}
+       ${warnBars}
        <line id="gita-cur" x1="0" x2="0" y1="${T}" y2="${base}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
     geo = { x, W, L, Rr };
     const pr = $('gita-profile');
