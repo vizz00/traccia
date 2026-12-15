@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v24';
+const VERSION = 'v48';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -14,6 +14,7 @@ const SHELL = [
   'css/style.css',
   'js/app.js',
   'js/layers.js',
+  'js/snow.js',
   'js/slope.js',
   'js/slope-worker.js',
   'js/chmask.js',
@@ -25,10 +26,18 @@ const SHELL = [
   'js/gita.js',
   'js/routepick.js',
   'js/avalanche.js',
+  'js/avalmap.js',
+  'js/stations.js',
+  'js/search.js',
   'js/wind.js',
+  'js/weather.js',
+  'js/point.js',
   'js/risk.js',
   'js/hazards.js',
   'js/skiroutes.js',
+  'js/draw.js',
+  'js/route.js',
+  'js/offline.js',
   'vendor/pmtiles.mjs',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
@@ -46,6 +55,7 @@ const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
+  'sh.dataspace.copernicus.eu',
 ];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const NET_WAIT_MS = 3000;
@@ -75,11 +85,14 @@ async function trimTiles() {
   } finally { trimming = false; }
 }
 
-// Tessere: prima la copia salvata, altrimenti la rete (e la si salva).
+// Tessere: prima la copia salvata (cache normale o zone offline scaricate, che non si
+// cancellano mai da sole), altrimenti la rete (e la si salva).
+// cache: 'no-store' = download di una zona offline: lo salva offline.js nella cache della zona.
 async function tile(request) {
-  const cache = await caches.open(TILE_CACHE);
-  const hit = await cache.match(request, { ignoreVary: true });
+  if (request.cache === 'no-store') return fetch(request);
+  const hit = await caches.match(request, { ignoreVary: true });
   if (hit) return hit;
+  const cache = await caches.open(TILE_CACHE);
   const res = await fetch(request);
   if (res.ok) {
     cache.put(request, res.clone());

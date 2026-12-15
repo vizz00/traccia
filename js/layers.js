@@ -15,6 +15,7 @@ export const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
+  'sh.dataspace.copernicus.eu',
 ];
 
 // Tessere swisstopo ritagliate sul confine svizzero (vedi chmask.js e slope-worker.js).
@@ -53,14 +54,53 @@ export const BASES = [
 export const OVERLAYS = [
   {
     id: 'slope',
+    age: 'Rilievo LiDAR 2010–2023 circa: non tiene conto della neve',
     title: 'Pendenze',
-    info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: ad alta precisione (LiDAR, ~3 m) in Svizzera e in gran parte delle Alpi, più grossolane altrove. Si vedono da vicino. Leggila insieme al bollettino valanghe.",
+    info: "Giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: LiDAR a ~3 m in Svizzera e in gran parte delle Alpi, più grossolane altrove. Compaiono da vicino.",
     kind: 'slope',
     on: false,
     opacity: 0.5,
   },
   {
+    id: 'avalanche',
+    title: 'Bollettino valanghe',
+    info: "Ogni zona ha il colore del grado più alto del bollettino di oggi. Il grado cambia con quota ed esposizione: tocca una zona per il bollettino completo. Da zoom 13 il colore sfuma. Vale per la zona, non per il singolo pendio. Fonti: EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0).",
+    kind: 'avalanche',
+    legend: [['#ccff66', '1 debole'], ['#ffff00', '2 moderato'], ['#ff9900', '3 marcato'], ['#ff0000', '4 forte'], ['#1a1a1a', '5 molto forte'], ['#9aa5a0', 'senza bollettino']],
+    on: false,
+    opacity: 0.55,
+  },
+  {
+    id: 'stations',
+    title: 'Stazioni meteo',
+    info: "Temperatura attuale delle stazioni automatiche di MeteoSvizzera, SLF, Valle d'Aosta, Piemonte e Lombardia (le stesse di Polvere). Toccane una per neve al suolo (dove misurata), vento e raffiche. Licenze: Dati Meteo Asti CC BY 2.5 IT, ARPA Lombardia CC BY 4.0.",
+    kind: 'stations',
+    on: false,
+    opacity: 1,
+  },
+  {
+    id: 'snow',
+    title: 'Neve dal satellite',
+    info: "Azzurro dove Sentinel-2 ha visto neve (pixel 20 m, anche sotto il bosco), più intenso dove copre più terreno. Ogni punto mostra la foto più recente degli ultimi 3 giorni. Senza colore: terreno nudo o nuvole (nella gita sono distinti). Arriva con qualche giorno di ritardo: la neve di oggi non c'è. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
+    kind: 'snow',
+    product: 'fsc',
+    attribution: 'Contains modified Copernicus Sentinel data / CLMS',
+    on: false,
+    opacity: 0.85,
+  },
+  {
+    id: 'wetsnow',
+    title: 'Neve bagnata (radar)',
+    info: "Magenta dove il radar di Sentinel-1 vede neve bagnata: neve che fonde o presa dalla pioggia, quella delle valanghe di slittamento e delle slavine di primavera. Vede di notte e con le nuvole, a 60 m. Grigio chiaro: versanti in ombra radar, che non vede. Senza colore: neve asciutta, niente neve o bosco fitto (non si distinguono). Dato di circa 3 giorni, stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
+    kind: 'snow',
+    product: 'sws',
+    attribution: 'Contains modified Copernicus Sentinel data / CLMS',
+    on: false,
+    opacity: 0.8,
+  },
+  {
     id: 'ski-tour',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
     kind: 'raster',
@@ -74,6 +114,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-osm',
+    age: 'Da OpenStreetMap, riletti ogni 14 giorni',
     title: 'Itinerari OSM (fuori Svizzera)',
     info: "Itinerari di scialpinismo mappati dalla comunità OpenStreetMap (Francia, Italia, Austria…): linee arancioni, tratteggiate dove il tratto è più difficile. Si scaricano quando guardi la zona (da zoom 11) e restano sul telefono 14 giorni. Non sono ufficiali: possono mancare o essere vecchi. In Svizzera usa il livello swisstopo.",
     kind: 'geojson',
@@ -82,8 +123,9 @@ export const OVERLAYS = [
   },
   {
     id: 'wildlife',
+    age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',
     title: 'Zone di quiete della fauna',
-    info: "Zone di protezione della fauna selvatica (Wildruhezonen) e bandite di caccia della Svizzera: in inverno i corridoi di salita e discesa vanno tenuti fuori da qui, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
+    info: "Zone di quiete per la fauna (Wildruhezonen) e bandite di caccia. In inverno restane fuori, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
     kind: 'raster',
     tiles: [SWISSTOPO('ch.bafu.wrz-wildruhezonen_portal', 'png')],
     minzoom: 9,
@@ -95,6 +137,7 @@ export const OVERLAYS = [
   },
   {
     id: 'paths',
+    age: 'Aggiornato da swisstopo ogni anno',
     title: 'Sentieri evidenziati',
     info: 'Sentieri escursionistici, alpini e di montagna di swisstopo, ben visibili sopra la mappa. Solo in Svizzera.',
     kind: 'raster',

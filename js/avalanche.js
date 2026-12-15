@@ -274,7 +274,7 @@ function writeStore(key, value) {
 
 // Dove cercare: riquadri approssimativi dei servizi EAWS (ovest, sud, est, nord).
 // Servono solo a scegliere quali file di micro-zone scaricare; la zona vera la decide il poligono.
-const SERVICES = [
+export const SERVICES = [
   ['IT-23', 6.8, 45.4, 7.96, 46.0],
   ['IT-21', 6.6, 44.0, 9.3, 46.5],
   ['IT-25', 8.4, 45.4, 10.8, 46.7],
@@ -353,6 +353,8 @@ export async function getJsonFresh(url) {
 }
 
 // ---------- il bollettino applicato alla traccia ----------
+
+export const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
 
 // Quota del limite del bosco: il bollettino non dà un numero, si stima 2000 m.
 const TREELINE = 2000;

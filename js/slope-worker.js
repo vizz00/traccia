@@ -4,6 +4,7 @@
 import { heightsFromRgba, upsampleHeights, slopeFromHeights, terrainAt, lonLatToTile } from './slope.js';
 import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
+import { findPath, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
 import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
 let emptyPng = null;
@@ -20,11 +21,41 @@ async function empty() {
 // (era il motivo delle pendenze tutte viola).
 const RAW = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
 
-async function loadBitmap(url) {
+// Tessere: prima la cache (zone offline e tessere viste), poi la rete. Si legge la Cache API direttamente
+// e non ci si affida al service worker: su iPhone le richieste di questo worker potrebbero non passarne.
+let putCount = 0;
+async function cfetch(url) {
+  const hit = await caches.match(url, { ignoreVary: true });
+  if (hit) return hit;
   const res = await fetch(url);
+  if (res.ok) {
+    caches.open('traccia-tiles-v1').then((c) => c.put(url, res.clone())).catch(() => {});
+    if (++putCount % 300 === 0) trimTileCache();
+  }
+  return res;
+}
+async function trimTileCache() {
+  try {
+    const c = await caches.open('traccia-tiles-v1');
+    const keys = await c.keys();
+    for (let i = 0; i < keys.length - 15000; i++) await c.delete(keys[i]);
+  } catch { /* pazienza */ }
+}
+
+// Prova di lettura: per ogni indirizzo dice se la cache lo contiene (visto da questo worker).
+async function probe({ urls }) {
+  const out = new Uint8Array(urls.length);
+  for (let i = 0; i < urls.length; i++) out[i] = (await caches.match(urls[i], { ignoreVary: true })) ? 1 : 0;
+  return out.buffer;
+}
+
+async function loadBitmap(url) {
+  const res = await cfetch(url);
   if (res.status === 404 || res.status === 204) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return createImageBitmap(await res.blob(), RAW);
+  const blob = await res.blob();
+  if (!blob.size) return null;
+  return createImageBitmap(blob, RAW);
 }
 
 async function heightsOf(buf) {
@@ -133,6 +164,39 @@ async function risk({ z, pts }) {
   return out.buffer;
 }
 
+// Percorso a minor sforzo da a a b ([lon, lat]), per il disegno assistito. Ritorna Float32Array [lon, lat, ...].
+async function gridFor(a, b) {
+  const spec = gridSpec(a, b);
+  let z = 14, keys = [];
+  for (; z >= 12; z--) {
+    const t0 = lonLatToTile(spec.west, spec.north, z), t1 = lonLatToTile(spec.east, spec.south, z);
+    keys = [];
+    for (let tx = Math.floor(t0.x); tx <= Math.floor(t1.x); tx++) for (let ty = Math.floor(t0.y); ty <= Math.floor(t1.y); ty++) keys.push([tx, ty]);
+    if (keys.length <= 36) break;
+  }
+  if (keys.length > 36) throw new Error('tratto troppo lungo');
+  const cache = new Map();
+  for (let k = 0; k < keys.length; k += 6) {
+    await Promise.all(keys.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty)); }));
+  }
+  const heightAt = makeHeightAt(z, (tx, ty) => cache.get(`${tx}/${ty}`) || null, lonLatToTile);
+  const h = new Float32Array(spec.nx * spec.ny);
+  for (let r = 0; r < spec.ny; r++) for (let c = 0; c < spec.nx; c++) { const [lon, lat] = cellToLonLat(spec, c, r); h[r * spec.nx + c] = heightAt(lon, lat); }
+  return { spec, grid: { h, nx: spec.nx, ny: spec.ny, cellX: spec.cellX, cellY: spec.cellY } };
+}
+
+async function route({ a, b, maxDeg }) {
+  const { spec, grid } = await gridFor(a, b);
+  const path = findPath(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
+  if (!path) throw new Error('nessun percorso');
+  const ll = path.map(([c, r]) => cellToLonLat(spec, c, r));
+  const simple = simplify(ll, (spec.cellX * 0.8) / 111320);
+  simple[0] = a; simple[simple.length - 1] = b;
+  const out = new Float32Array(simple.length * 2);
+  simple.forEach((p, i) => { out[i * 2] = p[0]; out[i * 2 + 1] = p[1]; });
+  return out.buffer;
+}
+
 // Carte swisstopo oltre confine: dove la carta non ha dati è tutta bianca. Si rende trasparente
 // ogni quadratino di BLOCK×BLOCK pixel completamente bianco, ma solo fuori dal confine svizzero
 // (dentro, il bianco è carta vera).
@@ -167,15 +231,48 @@ function fillRing(ctx, z, x, y, size, ring) {
   ctx.fill();
 }
 
-async function ch({ url, z, x, y, ring }) {
+// Senza rete e senza la tessera esatta: usa quella di zoom più basso già salvata (sfocata, ma c'è).
+async function parentFallback(url) {
+  const m = /^(.*\/)(\d+)\/(\d+)\/(\d+)\.(jpeg|png)$/.exec(url);
+  if (!m) return null;
+  const z = +m[2], x = +m[3], y = +m[4];
+  for (let k = 1; k <= 5 && z - k >= 0; k++) {
+    const hit = await caches.match(`${m[1]}${z - k}/${x >> k}/${y >> k}.${m[5]}`, { ignoreVary: true });
+    if (!hit) continue;
+    const buf = await hit.arrayBuffer();
+    if (!buf.byteLength) continue;
+    const bmp = await createImageBitmap(new Blob([buf]));
+    const size = 256;
+    const c = new OffscreenCanvas(size, size);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const bs = bmp.width;
+    ctx.drawImage(bmp, (x & (2 ** k - 1)) * (bs / 2 ** k), (y & (2 ** k - 1)) * (bs / 2 ** k), bs / 2 ** k, bs / 2 ** k, 0, 0, size, size);
+    return (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+  }
+  return null;
+}
+
+async function ch(job) {
+  try {
+    return await chTile(job);
+  } catch (err) {
+    const fb = await parentFallback(job.url).catch(() => null);
+    if (fb) return fb;
+    throw err;
+  }
+}
+
+async function chTile({ url, z, x, y, ring }) {
   const area = RINGS[ring] || RINGS.exact;
   const kind = classifyTile(z, x, y, 256, area);
   if (kind === 'out') return empty();
   // tutta dentro la Svizzera vera: la tessera così com'è
   if (classifyTile(z, x, y, 256, RINGS.exact) === 'in') {
-    const res = await fetch(url);
+    const res = await cfetch(url);
     if (!res.ok) return empty();
-    return res.arrayBuffer();
+    const buf = await res.arrayBuffer();
+    return buf.byteLength ? buf : empty(); // vuota = "niente dati" salvato dalla zona offline
   }
   const bmp = await loadBitmap(url);
   if (!bmp) return empty();
@@ -200,7 +297,7 @@ async function ch({ url, z, x, y, ring }) {
 self.onmessage = async (e) => {
   const { id, job } = e.data;
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : await slope(job);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : await slope(job);
     self.postMessage({ id, data }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
