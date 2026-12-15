@@ -19,8 +19,8 @@ export function initPoint({ map, maplibregl, runJob }) {
     if (document.body.classList.contains('drawing')) return; // in disegno il tocco aggiunge un punto
     // Un itinerario sotto il dito ha il suo menu ("Apri come gita"): qui non si apre la scheda del punto.
     const near = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
-    if (map.getLayer('ski-osm') && map.queryRenderedFeatures(near, { layers: ['ski-osm'] }).length) return;
     if (map.getLayer('stations-dot') && map.queryRenderedFeatures(near, { layers: ['stations-dot'] }).length) return; // ha il suo fumetto
+    if (map.__routePick) { map.__routePick.then((hit) => { if (!hit) open(e.lngLat.lat, e.lngLat.lng); }); return; }
     open(e.lngLat.lat, e.lngLat.lng);
   });
 
