@@ -339,4 +339,7 @@ body.searching .brand { display: none; }
 .snow-date span { flex: 1; text-align: center; }
 .snow-date .chip { min-width: 40px; }
 .snow-date .chip:disabled { opacity: .35; }
-.av-snow { background: #bfe9ff; }
+
+.snow-note { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.snow-note ul { margin: 6px 0 4px; padding-left: 18px; font-size: 14px; }
+.snow-note .gita-sub { margin: 4px 0 0; }
