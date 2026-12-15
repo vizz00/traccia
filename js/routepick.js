@@ -1,6 +1,5 @@
 // Tocca un itinerario già disegnato sulla mappa e aprilo come gita.
-// - fuori dalla Svizzera: linee OSM (layer 'ski-osm'), già in memoria con la geometria;
-// - in Svizzera: identify di geo.admin.ch sul livello skitouren (raster), da verificare sul telefono.
+// Identify di geo.admin.ch sul livello skitouren (raster), da verificare sul telefono.
 
 const eq = (a, b) => Math.abs(a[0] - b[0]) < 2e-6 && Math.abs(a[1] - b[1]) < 2e-6;
 
@@ -52,7 +51,7 @@ export const identifyUrl = (lng, lat, b, w, h) =>
     tolerance: '12', mapExtent: `${b[0]},${b[1]},${b[2]},${b[3]}`, imageDisplay: `${w},${h},96`, returnGeometry: 'true', geometryFormat: 'geojson', lang: 'it',
   });
 
-export function initRoutePick({ map, maplibregl, skiRoutes, gita, toast, isOn }) {
+export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
   let popup = null;
   const show = (lngLat, route) => {
     popup?.remove();
@@ -66,19 +65,7 @@ export function initRoutePick({ map, maplibregl, skiRoutes, gita, toast, isOn })
   };
 
   map.on('click', async (e) => {
-    // 1) linee OSM
-    if (map.getLayer('ski-osm') && map.getLayoutProperty('ski-osm', 'visibility') === 'visible') {
-      const r = 12;
-      const hit = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['ski-osm'] })[0];
-      if (hit) {
-        // il feature renderizzato è tagliato in tessere: ritrova l'originale con la stessa geometria
-        const all = skiRoutes.features();
-        const p = hit.properties;
-        const orig = all.find((f) => f.properties.name === p.name && f.properties.rid === (p.rid || 0) && f.geometry.coordinates.some((c) => Math.abs(c[0] - e.lngLat.lng) < 0.01 && Math.abs(c[1] - e.lngLat.lat) < 0.01)) || all.find((f) => f.properties.name === p.name && f.properties.rid === (p.rid || 0));
-        if (orig) return show(e.lngLat, routeFrom(orig, all));
-      }
-    }
-    // 2) swisstopo skitouren (Svizzera)
+    // swisstopo skitouren (Svizzera)
     if (isOn('skitouren') && map.getZoom() >= 11) {
       try {
         const b = map.getBounds(), c = map.getCanvas();
