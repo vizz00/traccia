@@ -40,7 +40,8 @@ export function fromIdentify(json) {
     let line = paths[0];
     line = chain(line, paths.slice(1));
     const a = r.attributes || r.properties || {};
-    return { name: a.name || a.label || r.layerName || 'Itinerario swisstopo', points: line.map(([lon, lat]) => ({ lon, lat })) };
+    const nm = [a.target_name, a.name_it].find((v) => v && !/non è disponibile/i.test(v)) || a.name || 'Itinerario swisstopo';
+    return { name: nm, points: line.map(([lon, lat]) => ({ lon, lat })) };
   }
   return null;
 }
@@ -64,16 +65,20 @@ export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
     popup = new maplibregl.Popup({ closeButton: false, offset: 8 }).setLngLat(lngLat).setDOMContent(el).addTo(map);
   };
 
-  map.on('click', async (e) => {
-    // swisstopo skitouren (Svizzera)
-    if (isOn('skitouren') && map.getZoom() >= 11) {
+  map.on('click', (e) => {
+    // Il tocco sul punto (point.js) aspetta questo esito: se c'è un itinerario sotto il dito apre il suo menu.
+    map.__routePick = null;
+    if (!isOn('ski-tour') || map.getZoom() < 11) return;
+    map.__routePick = (async () => {
       try {
         const b = map.getBounds(), c = map.getCanvas();
         const res = await fetch(identifyUrl(e.lngLat.lng, e.lngLat.lat, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], c.clientWidth, c.clientHeight));
-        if (!res.ok) throw new Error();
+        if (!res.ok) return false;
         const route = fromIdentify(await res.json());
-        if (route) show(e.lngLat, route);
-      } catch { /* niente: tocco su mappa normale */ }
-    }
+        if (!route) return false;
+        show(e.lngLat, route);
+        return true;
+      } catch { return false; }
+    })();
   });
 }
