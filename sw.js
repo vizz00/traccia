@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v48';
+const VERSION = 'v55';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -24,6 +24,7 @@ const SHELL = [
   'js/gpx.js',
   'js/track.js',
   'js/gita.js',
+  'js/routepick.js',
   'js/avalanche.js',
   'js/avalmap.js',
   'js/stations.js',
@@ -33,7 +34,6 @@ const SHELL = [
   'js/point.js',
   'js/risk.js',
   'js/hazards.js',
-  'js/skiroutes.js',
   'js/draw.js',
   'js/route.js',
   'js/offline.js',

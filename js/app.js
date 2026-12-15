@@ -7,9 +7,9 @@ import {
 const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] + 0.22, CH_BOUNDS[3] + 0.15];
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
+import { initRoutePick } from './routepick.js';
 import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
-import { initSkiRoutes } from './skiroutes.js';
 import { initAvalancheMap } from './avalmap.js';
 import { initStations } from './stations.js';
 import { initSearch } from './search.js';
@@ -147,10 +147,6 @@ function buildStyle() {
     if (o.kind === 'raster') {
       sources[o.id] = { type: 'raster', tiles: o.tiles, tileSize: 256, minzoom: o.minzoom ?? 0, maxzoom: o.maxzoom, bounds: o.bounds, attribution: o.attribution };
       layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity } });
-    } else if (o.kind === 'geojson') {
-      sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© OpenStreetMap' };
-      layers.push({ id: `${o.id}-casing`, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 5, 'line-opacity': s.opacity } });
-      layers.push({ id: o.id, type: 'line', source: o.id, layout: { visibility, 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f26b1d', 'line-width': 2.6, 'line-opacity': s.opacity, 'line-dasharray': ['case', ['in', ['get', 'difficulty'], ['literal', ['hard', 'extreme', 'expert', 'advanced', 'difficult']]], ['literal', [2, 1.5]], ['literal', [1, 0]]] } });
     } else if (o.kind === 'avalanche') {
       sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Bollettini © servizi valanghe, EAWS (CC BY 4.0)' };
       const col = ['match', ['get', 'level'], 1, '#ccff66', 2, '#ffff00', 3, '#ff9900', 4, '#ff0000', 5, '#1a1a1a', '#9aa5a0'];
@@ -254,12 +250,11 @@ function setBase(id) {
   offline?.refresh();
 }
 
-const layerIds = (o) => (o.kind === 'geojson' ? [o.id, `${o.id}-casing`] : o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : o.kind === 'stations' ? [`${o.id}-dot`, `${o.id}-label`] : [o.id]);
+const layerIds = (o) => (o.kind === 'avalanche' ? [`${o.id}-fill`, `${o.id}-line`] : o.kind === 'stations' ? [`${o.id}-dot`, `${o.id}-label`] : [o.id]);
 
 function setOverlayOn(o, on) {
   settings.overlays[o.id].on = on;
   for (const id of layerIds(o)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  if (o.kind === 'geojson' && on) skiRoutes.update();
   if (o.kind === 'avalanche' && on) avalMap.update();
   if (o.kind === 'stations' && on) stationsLayer.load();
   saveSettings();
@@ -273,7 +268,7 @@ function setOverlayOpacity(o, v) {
   } else if (o.kind === 'avalanche') {
     map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', avalFill(v));
     map.setPaintProperty(`${o.id}-line`, 'line-opacity', avalLine(v));
-  } else if (o.kind === 'geojson') { map.setPaintProperty(o.id, 'line-opacity', v); map.setPaintProperty(`${o.id}-casing`, 'line-opacity', v); } else map.setPaintProperty(o.id, 'raster-opacity', v);
+  } else map.setPaintProperty(o.id, 'raster-opacity', v);
   saveSettings();
 }
 
@@ -360,8 +355,6 @@ document.getElementById('panel-close').addEventListener('click', () => openPanel
 map.on('click', () => openPanel(false));
 map.on('click', () => { const s = document.getElementById('gpx-sheet'); if (s) s.hidden = true; });
 renderPanel();
-const skiRoutes = initSkiRoutes({ map, box: CH_BOUNDS, toast });
-map.once('load', () => skiRoutes.update());
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
 map.once('load', () => avalMap.update());
 initSearch({ map, maplibregl, toast });
@@ -447,6 +440,7 @@ function toast(msg) {
 window.addEventListener('offline', () => toast('Sei offline: vedi solo le zone scaricate o già aperte.'));
 
 const gita = initGita({ map, maplibregl, runJob, toast });
+initRoutePick({ map, maplibregl, gita, toast, isOn: (id) => !!settings.overlays[id]?.on });
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
 const offline = initOffline({ map, settings, toast, runJob });
