@@ -69,7 +69,7 @@
     <ul id="overlay-list" class="overlays"></ul>
     <div id="offline-box">
       <h3>Mappe offline</h3>
-      <p class="note">Scarica una zona prima di partire: mappa di base scelta sopra, rilievo (3D, pendenze, profilo) e i livelli accesi. Poi funziona senza rete.</p>
+      <p class="note">Scarica la zona prima di partire: mappa scelta sopra, rilievo (3D, pendenze, profilo) e livelli accesi. Poi funziona senza rete.</p>
       <div id="off-detail" class="chips" role="group" aria-label="Dettaglio">
         <button type="button" class="chip" data-z="15" aria-pressed="false">Normale</button>
         <button type="button" class="chip" data-z="16" aria-pressed="true">Dettaglio</button>
@@ -91,11 +91,11 @@
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <p class="note">Trascina un file GPX sulla mappa (sul computer), scegli un file da File/Download, oppure incolla un link. La traccia, il profilo colorato per pendenza e l'analisi (tratti sopra 30°, 35°, 40° ed esposizioni) restano solo sul tuo dispositivo.</p>
+    <p class="note">Scegli un file, incolla un link o, dal computer, trascina il GPX sulla mappa. La gita resta solo sul tuo dispositivo.</p>
     <button id="gpx-pick" class="primary" type="button">Scegli un file GPX</button>
     <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
     <form id="gpx-url-form" class="url-row">
-      <input id="gpx-url" type="url" inputmode="url" placeholder="oppure incolla un link al GPX" aria-label="Link al file GPX">
+      <input id="gpx-url" type="url" inputmode="url" placeholder="o incolla un link al GPX" aria-label="Link al file GPX">
       <button type="submit" class="chip">Apri</button>
     </form>
   </section>

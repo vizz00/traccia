@@ -75,8 +75,8 @@ export function initPoint({ map, maplibregl, runJob }) {
     const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-pday="${n}" aria-pressed="${n === day}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
     let h = '<h3>Bollettino valanghe</h3>';
     if (a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>';
-    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS per questa zona (fuori dai paesi coperti).</p>';
-    if (a.status === 'error') return h + `<p class="gita-sub">Non riesco a scaricare il bollettino (rete o fonte non raggiungibile).</p>${dayBtns}`;
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui.</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora.</p>${dayBtns}`;
     if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? zoneLabel(a.zone.name) : a.zone.id)} non ancora pubblicato per ${day ? 'domani' : 'oggi'}.</p>${dayBtns}`;
     const b = a.bulletin;
     const badge = (r) => { const c = DANGER_COLORS[r.level] || ['#2a4a3a', '#fff']; return `<i class="av-lvl" style="background:${c[0]};color:${c[1]}">${r.level ?? '–'}${esc(r.sub || '')}</i>`; };
@@ -96,8 +96,8 @@ export function initPoint({ map, maplibregl, runJob }) {
     const w = P.wx;
     const h = `<h3>Meteo${Number.isFinite(P.ele) ? ` a ${Math.round(P.ele)} m` : ''}</h3>`;
     if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il meteo…</p>';
-    if (w.status === 'noele') return h + '<p class="gita-sub">Quota del punto non disponibile (rilievo non raggiungibile): niente meteo.</p>';
-    if (w.status === 'error') return h + '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>';
+    if (w.status === 'noele') return h + '<p class="gita-sub">Senza la quota del punto (rilievo non raggiungibile) niente meteo.</p>';
+    if (w.status === 'error') return h + '<p class="gita-sub">Meteo non raggiungibile ora.</p>';
     return h + weatherBody(w, P.ele, { lat: P.lat, lon: P.lon, ele: P.ele });
   }
 
