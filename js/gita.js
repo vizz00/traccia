@@ -33,16 +33,16 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let limitMode = 'auto'; // 'auto' = dal bollettino; oppure 2, 3, 4 scelto a mano
   let avDay = 0; // 0 = oggi, 1 = domani
   // Sezioni a scomparsa: open = aperta, on = disegnata su mappa e profilo. Si ricordano.
-  const SEC_KEY = 'traccia-sections';
-  const SEC = { meteo: { open: false, on: true }, wind: { open: false, on: true }, trap: { open: false, on: true }, cor: { open: false, on: true } };
-  try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: sv[k].on !== false }); } catch { /* ok */ }
+  const SEC_KEY = 'traccia-sections-2';
+  const SEC = { meteo: { open: false, on: true }, warn: { open: false, on: true }, wind: { open: false, on: false }, trap: { open: false, on: false }, cor: { open: false, on: false } };
+  try { const sv = JSON.parse(localStorage.getItem(SEC_KEY)); for (const k in SEC) if (sv?.[k]) Object.assign(SEC[k], { open: !!sv[k].open, on: typeof sv[k].on === 'boolean' ? sv[k].on : SEC[k].on }); } catch { /* ok */ }
   const saveSec = () => { try { localStorage.setItem(SEC_KEY, JSON.stringify(SEC)); } catch { /* ok */ } };
   const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
   function section(key, title, cls, body, sum = '') {
     const st = SEC[key];
     return `<div class="sec${st.open ? ' open' : ''}"><div class="sec-head">
       <button type="button" class="sec-toggle" data-sec-toggle="${key}" aria-expanded="${st.open}">${CHEV}<i class="av-key ${cls}"></i><span>${title}</span><em>${sum}</em></button>
-      ${key === 'meteo' ? '' : `<button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>`}
+      ${key === 'meteo' || key === 'warn' ? '' : `<button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>`}
     </div>${st.open ? `<div class="sec-body">${body}</div>` : ''}</div>`;
   }
   let cursor = null; // indice del campione evidenziato
@@ -536,12 +536,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       ${probs.length ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${probs.map((p) => `<li><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>` : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>'}`;
     const w = warnSections();
     if (probs.length) {
-      h += `<h4><i class="av-key"></i>Tratti sui pendii segnalati</h4>`;
-      h += w.length
+      const wb = w.length
         ? `<p class="gita-sub">Tratti con pendenza ≥30° su esposizione e quota dei problemi (evidenziati in blu scuro sulla mappa).</p><ul class="gita-secs">${w.map((s, i) => `
           <li><button type="button" data-warn="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>
           <span>${fmtM(s.len)} · ${Number.isFinite(s.ele0) ? `${Math.round(s.ele0)}→${Math.round(s.ele1)} m · ` : ''}${s.ks.map((k) => esc(probs[k].label)).join(', ')}</span></button></li>`).join('')}</ul>`
         : '<p class="gita-sub">Nessun tratto della traccia cade sui pendii segnalati.</p>';
+      h += section('warn', 'Tratti sui pendii segnalati', '', wb, w.length ? String(w.length) : '0');
     }
     h += `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0), pubblicato ${b.publicationTime ? esc(new Date(b.publicationTime).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) : ''}. Quota del limite del bosco stimata a 2000 m. Controlla sempre il bollettino completo.</p>`;
     return h;
