@@ -85,7 +85,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       loadText(await res.text(), decodeURIComponent(url.split('/').pop().split('?')[0]).replace(/\.gpx$/i, ''), url);
     } catch (err) {
-      toast('Non riesco a scaricare il link (il sito potrebbe non permetterlo). Scarica il file e aprilo da Foto/File.');
+      toast('Link non scaricabile, forse il sito lo blocca. Scarica il file e aprilo da File.');
     }
   }
 
@@ -211,7 +211,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   function meteoHtml() {
     const m = G.meteo;
     if (!m) return '';
-    const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non disponibile (rete o fonte non raggiungibile).</p>' : weatherBody(m, m.ele, { lat: m.lat, lon: m.lon, ele: m.ele, name: G.name });
+    const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non raggiungibile ora.</p>' : weatherBody(m, m.ele, { lat: m.lat, lon: m.lon, ele: m.ele, name: G.name });
     const sum = m.status === 'ok' ? weatherSummaryText(m) : m.status === 'loading' ? '…' : 'non disponibile';
     return section('meteo', `Meteo a ${Math.round(m.ele)} m`, 'av-meteo', body, sum);
   }
@@ -243,13 +243,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     let b;
     const km = (m) => (m / 1000).toFixed(1).replace('.', ',');
     if (n.status === 'loading') b = '<p class="gita-sub">Scarico la neve dal satellite…</p>';
-    else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non disponibile (rete, fonte o limite mensile di richieste).</p>';
+    else if (n.status === 'error') b = '<p class="gita-sub">Neve dal satellite non raggiungibile ora (o finite le richieste del mese).</p>';
     else {
       const m = n.sum;
       b = m.clear
         ? `<p class="gita-sub">Foto Sentinel-2 fino al ${fmtDay(n.date)} (la più recente degli ultimi ${SNOW_DAYS} giorni): neve su ${km(m.snow)} km, terreno nudo su ${km(m.bare)} km${m.cloud ? `, nuvole su ${km(m.cloud)} km (non si sa)` : ''}.${m.lowEle != null ? ` Neve sul percorso da circa ${m.lowEle} m in su.` : ''}</p>`
         : `<p class="gita-sub">Su questa traccia il satellite non ha una foto limpida negli ultimi ${SNOW_DAYS} giorni (nuvole o nessun dato). Prova un giorno prima dal menu dei livelli.</p>`;
-      b += `<p class="gita-note">Nel profilo: azzurro = neve, marrone = terreno nudo. Pixel di circa 40 m. Copre anche il bosco ma sul bordo delle nuvole può sbagliare. Il dato ha qualche giorno di ritardo e non dice quanta neve c'è (altezza). Fonte: Copernicus Land Monitoring Service, Sentinel-2.</p>`;
+      b += `<p class="gita-note">Nel profilo: azzurro = neve, marrone = terreno nudo. Pixel di circa 40 m, anche sotto il bosco; vicino alle nuvole può sbagliare. Arriva con qualche giorno di ritardo e non dice quanta neve c'è. Fonte: Copernicus Land Monitoring Service, Sentinel-2.</p>`;
     }
     return section('snow', 'Neve dal satellite', 'av-snow', b, sum);
   }
@@ -443,7 +443,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       ${binsMax > 0 ? `<div class="gita-aspect" role="img" aria-label="Esposizione">${bins.map((v, i) => `
         <div><u style="height:${Math.max(3, (v / binsMax) * 100)}%"></u><span>${SECTORS[i]}</span><em>${Math.round(v)} m</em></div>`).join('')}</div>`
         : '<p class="gita-sub">Nessun pendio sopra 30° lungo la traccia.</p>'}
-      <p class="gita-note">Calcolato dal rilievo Mapterhorn (LiDAR dove c'è). Strumento di aiuto: non sostituisce il bollettino valanghe né la valutazione sul posto.</p>`;
+      <p class="gita-note">Calcolato dal rilievo Mapterhorn (LiDAR dove c'è). Non sostituisce il bollettino né la valutazione sul posto.</p>`;
   }
 
   function warnSections() {
@@ -498,11 +498,11 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const w = G.wind;
     let h = '';
     if (w.status === 'loading') return h + '<p class="gita-sub">Scarico il vento degli ultimi 3 giorni…</p>';
-    if (w.status === 'error') return h + '<p class="gita-sub">Vento non disponibile (rete o fonte non raggiungibile).</p>';
+    if (w.status === 'error') return h + '<p class="gita-sub">Vento non raggiungibile ora.</p>';
     const sm = w.summary;
     const secs = windSections();
     h += sm.total < 150
-      ? `<p class="gita-sub">Negli ultimi 3 giorni il vento in quota (circa ${Math.round(w.ele)} m) è stato debole: massimo ${Math.round(sm.max)} km/h, ${sm.strongHours} h sopra ${TRANSPORT_KMH} km/h. Nessun accumulo rilevante stimato.</p>`
+      ? `<p class="gita-sub">Negli ultimi 3 giorni il vento in quota (circa ${Math.round(w.ele)} m) è stato debole: massimo ${Math.round(sm.max)} km/h, ${sm.strongHours} h sopra ${TRANSPORT_KMH} km/h. Accumuli poco probabili.</p>`
       : `<p class="gita-sub">Ultime 72 h a circa ${Math.round(w.ele)} m: vento prevalente da ${SEC_FROM[sm.from]}, massimo ${Math.round(sm.max)} km/h, ${sm.strongHours} h sopra ${TRANSPORT_KMH} km/h${w.stale ? ' (dati salvati, non aggiornati)' : ''}. Accumuli probabili sui pendii ≥30° rivolti a ${SEC_FROM[SECS8[(SECS8.indexOf(sm.from) + 4) % 8]]} (sottovento), sopra 1800 m.</p>`;
     if (sm.total >= 150) {
       h += secs.length
@@ -525,8 +525,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-day="${n}" aria-pressed="${n === avDay}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
     let h = '';
     if (!a || a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>' + dayBtns;
-    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS per questa zona (fuori dai paesi coperti): scegli tu il grado.</p>';
-    if (a.status === 'error') return h + `<p class="gita-sub">Non riesco a scaricare il bollettino (rete o fonte non raggiungibile). Scegli tu il grado.</p>${dayBtns}`;
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui: scegli tu il grado.</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora. Scegli tu il grado.</p>${dayBtns}`;
     if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? a.zone.name : a.zone.id)} non ancora pubblicato per ${avDay ? 'domani' : 'oggi'}.</p>${dayBtns}`;
     const b = a.bulletin;
     const zoneName = b.zoneName || a.zone.name || a.zone.id;

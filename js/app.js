@@ -444,7 +444,7 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
-window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quelle già aperte prima.'));
+window.addEventListener('offline', () => toast('Sei offline: vedi solo le zone scaricate o già aperte.'));
 
 const gita = initGita({ map, maplibregl, runJob, toast });
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });

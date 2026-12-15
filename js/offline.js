@@ -132,7 +132,7 @@ export function initOffline({ map, settings, toast, runJob }) {
       const d = new Date(zn.date);
       li.innerHTML = `<button type="button" class="off-name"></button><span class="off-meta"></span><button type="button" class="chip off-fix" hidden>Completa</button><button type="button" class="chip off-del">Elimina</button>`;
       li.querySelector('.off-name').textContent = zn.name;
-      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.probe ? ` · ${zn.probe}` : ''}${zn.done && zn.total ? ' · completa ✓' : zn.done ? ' · da verificare' : ` · INCOMPLETA${zn.missing ? ` (mancano ${zn.missing}/${zn.total})` : ''}${zn.lastErr ? ` · ${zn.lastErr}` : ''}`}`;
+      li.querySelector('.off-meta').textContent = `${mb(zn.bytes)} · ${d.toLocaleDateString('it-CH')}${zn.probe ? ` · ${zn.probe}` : ''}${zn.done && zn.total ? ' · completa ✓' : zn.done ? ' · da verificare' : ` · incompleta${zn.missing ? ` (mancano ${zn.missing}/${zn.total})` : ''}${zn.lastErr ? ` · ${zn.lastErr}` : ''}`}`;
       const fix = li.querySelector('.off-fix');
       fix.hidden = !!(zn.done && zn.total);
       fix.addEventListener('click', () => run(zn, true));
@@ -257,7 +257,7 @@ export function initOffline({ map, settings, toast, runJob }) {
     try { zone.bytes = (await navigator.storage.estimate()).usage ?? zone.bytes; } catch { /* pazienza */ }
     save(load().map((z) => (z.id === zone.id ? zone : z)));
     busy = null; bar.hidden = true; go.disabled = false; goGita.disabled = false;
-    toast(zone.done ? `Zona completa e verificata: ${items.length} tessere. Ora funziona anche senza rete.` : `Zona INCOMPLETA: mancano ${todo.length} tessere su ${items.length}${lastErr ? ` (${lastErr})` : ''}. Premi "Completa" con rete buona.`);
+    toast(zone.done ? `Zona scaricata e verificata (${items.length} tessere): funziona senza rete.` : `Zona incompleta: mancano ${todo.length} tessere su ${items.length}${lastErr ? ` (${lastErr})` : ''}. Premi «Completa» quando hai buona rete.`);
     renderList(); refresh();
   }
 

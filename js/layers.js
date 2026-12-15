@@ -54,9 +54,9 @@ export const BASES = [
 export const OVERLAYS = [
   {
     id: 'slope',
-    age: 'Dati del rilievo: LiDAR 2010–2023 circa, non cambia con la neve',
+    age: 'Rilievo LiDAR 2010–2023 circa: non tiene conto della neve',
     title: 'Pendenze',
-    info: "Colora i pendii per inclinazione: giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: ad alta precisione (LiDAR, ~3 m) in Svizzera e in gran parte delle Alpi, più grossolane altrove. Si vedono da vicino. Leggila insieme al bollettino valanghe.",
+    info: "Giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: LiDAR a ~3 m in Svizzera e in gran parte delle Alpi, più grossolane altrove. Compaiono da vicino.",
     kind: 'slope',
     on: false,
     opacity: 0.5,
@@ -64,7 +64,7 @@ export const OVERLAYS = [
   {
     id: 'avalanche',
     title: 'Bollettino valanghe',
-    info: "Colora ogni zona con il grado di pericolo più alto del bollettino di oggi, secondo la scala europea (1 debole … 5 molto forte). Da zoom 13 in su sfuma e resta solo la mappa. Il pericolo cambia con la quota e l'esposizione: tocca una zona per il bollettino completo. Dati ufficiali EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0). Previsione su larga scala: il pericolo locale va valutato sul posto.",
+    info: "Ogni zona ha il colore del grado più alto del bollettino di oggi. Il grado cambia con quota ed esposizione: tocca una zona per il bollettino completo. Da zoom 13 il colore sfuma. Vale per la zona, non per il singolo pendio. Fonti: EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0).",
     kind: 'avalanche',
     legend: [['#ccff66', '1 debole'], ['#ffff00', '2 moderato'], ['#ff9900', '3 marcato'], ['#ff0000', '4 forte'], ['#1a1a1a', '5 molto forte'], ['#9aa5a0', 'senza bollettino']],
     on: false,
@@ -73,7 +73,7 @@ export const OVERLAYS = [
   {
     id: 'stations',
     title: 'Stazioni meteo',
-    info: "Stazioni automatiche di MeteoSvizzera con la temperatura di adesso. Toccane una per temperatura, neve al suolo (dove la stazione la misura), vento e raffiche. Svizzera (MeteoSvizzera), Valle d'Aosta, Piemonte, Lombardia e SLF, le stesse reti che usa Polvere. Fonti: MeteoSvizzera, Dati Meteo Asti (CC BY 2.5 IT), SLF, ARPA Lombardia (CC BY 4.0).",
+    info: "Temperatura attuale delle stazioni automatiche di MeteoSvizzera, SLF, Valle d'Aosta, Piemonte e Lombardia (le stesse di Polvere). Toccane una per neve al suolo (dove misurata), vento e raffiche. Licenze: Dati Meteo Asti CC BY 2.5 IT, ARPA Lombardia CC BY 4.0.",
     kind: 'stations',
     on: false,
     opacity: 1,
@@ -81,7 +81,7 @@ export const OVERLAYS = [
   {
     id: 'snow',
     title: 'Neve dal satellite',
-    info: "Dove Sentinel-2 (Copernicus) ha visto neve, a 20 m, anche sotto il bosco: azzurro, più intenso dove la copertura è maggiore. Per ogni punto vale la foto più recente degli ultimi 3 giorni; dove non c'è colore il terreno è nudo oppure le nuvole hanno coperto tutto (la gita lo distingue). Il dato arriva con qualche giorno di ritardo: non vede la neve caduta oggi. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
+    info: "Azzurro dove Sentinel-2 ha visto neve (pixel 20 m, anche sotto il bosco), più intenso dove copre più terreno. Ogni punto mostra la foto più recente degli ultimi 3 giorni. Senza colore: terreno nudo o nuvole (nella gita sono distinti). Arriva con qualche giorno di ritardo: la neve di oggi non c'è. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
     kind: 'snow',
     product: 'fsc',
     attribution: 'Contains modified Copernicus Sentinel data / CLMS',
@@ -91,7 +91,7 @@ export const OVERLAYS = [
   {
     id: 'wetsnow',
     title: 'Neve bagnata (radar)',
-    info: "Mostra in magenta dove il radar di Sentinel-1 vede neve bagnata, cioè neve che si sta sciogliendo o è bagnata dalla pioggia. È il segnale della neve pesante e instabile (valanghe di scivolamento e slavine di primavera). Il radar vede anche di notte e con le nuvole, a 60 m. Il grigio chiaro sono i versanti che il radar non riesce a vedere (ombra radar). Senza colore: neve asciutta, niente neve o bosco fitto, non si distinguono. Dato di circa 3 giorni, stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
+    info: "Magenta dove il radar di Sentinel-1 vede neve bagnata: neve che fonde o presa dalla pioggia, quella delle valanghe di slittamento e delle slavine di primavera. Vede di notte e con le nuvole, a 60 m. Grigio chiaro: versanti in ombra radar, che non vede. Senza colore: neve asciutta, niente neve o bosco fitto (non si distinguono). Dato di circa 3 giorni, stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
     kind: 'snow',
     product: 'sws',
     attribution: 'Contains modified Copernicus Sentinel data / CLMS',
@@ -125,7 +125,7 @@ export const OVERLAYS = [
     id: 'wildlife',
     age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',
     title: 'Zone di quiete della fauna',
-    info: "Zone di protezione della fauna selvatica (Wildruhezonen) e bandite di caccia della Svizzera: in inverno i corridoi di salita e discesa vanno tenuti fuori da qui, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
+    info: "Zone di quiete per la fauna (Wildruhezonen) e bandite di caccia. In inverno restane fuori, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
     kind: 'raster',
     tiles: [SWISSTOPO('ch.bafu.wrz-wildruhezonen_portal', 'png')],
     minzoom: 9,
