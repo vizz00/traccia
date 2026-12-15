@@ -40,7 +40,9 @@ export function fromIdentify(json) {
     let line = paths[0];
     line = chain(line, paths.slice(1));
     const a = r.attributes || r.properties || {};
-    const nm = [a.target_name, a.name_it].find((v) => v && !/non è disponibile/i.test(v)) || a.name || 'Itinerario swisstopo';
+    const bad = /keine routeninfo|non è disponibile|no route information|pas d'info/i;
+    const base = [a.target_name, a.name_it, a.name].find((v) => v && !bad.test(v)) || 'Itinerario di sci swisstopo';
+    const nm = a.difficulty_it ? `${base} · ${a.difficulty_it}` : base;
     return { name: nm, points: line.map(([lon, lat]) => ({ lon, lat })) };
   }
   return null;
