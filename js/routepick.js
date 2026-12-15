@@ -43,9 +43,35 @@ export function fromIdentify(json) {
     const bad = /keine routeninfo|non è disponibile|no route information|pas d'info/i;
     const base = [a.target_name, a.name_it, a.name].find((v) => v && !bad.test(v)) || 'Itinerario di sci swisstopo';
     const nm = a.difficulty_it ? `${base} · ${a.difficulty_it}` : base;
-    return { name: nm, points: line.map(([lon, lat]) => ({ lon, lat })) };
+    return { name: nm, base, fid: r.featureId || r.id, points: line.map(([lon, lat]) => ({ lon, lat })) };
   }
   return null;
+}
+
+// ---- Unione dei tratti: i dati swisstopo sono spezzati a ogni incrocio ----
+const dist = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((a[1] * Math.PI) / 180), a[1] - b[1]);
+const bearing = (a, b) => Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]);
+const turn = (x, y) => Math.abs(((x - y + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+const NEAR = 4e-4; // ~40 m
+
+// Tra i tratti candidati sceglie quello che continua l'itinerario: stesso nome, poi il più dritto.
+// line = punti [lon,lat] fino all'estremità da prolungare; cands = [{id, name, coords}] (coords in qualsiasi verso).
+export function pickNext(line, cands, used = new Set(), name = '') {
+  const end = line[line.length - 1];
+  const prev = line[Math.max(0, line.length - 4)];
+  const dir = bearing(prev, end);
+  let best = null;
+  for (const c of cands) {
+    if (used.has(c.id) || !c.coords || c.coords.length < 2) continue;
+    const first = c.coords[0], last = c.coords[c.coords.length - 1];
+    const fwd = dist(first, end) <= dist(last, end);
+    if (Math.min(dist(first, end), dist(last, end)) > NEAR) continue;
+    const coords = fwd ? c.coords : c.coords.slice().reverse();
+    const t = turn(dir, bearing(coords[0], coords[Math.min(3, coords.length - 1)]));
+    const score = t + (name && c.name === name ? -10 : 0);
+    if (!best || score < best.score) best = { score, coords, id: c.id, t };
+  }
+  return best && best.t < (2 * Math.PI) / 3 ? best : null; // niente inversioni a U
 }
 
 export const identifyUrl = (lng, lat, b, w, h) =>
@@ -53,6 +79,16 @@ export const identifyUrl = (lng, lat, b, w, h) =>
     geometryType: 'esriGeometryPoint', geometry: `${lng},${lat}`, sr: '4326', layers: 'all:ch.swisstopo-karto.skitouren',
     tolerance: '12', mapExtent: `${b[0]},${b[1]},${b[2]},${b[3]}`, imageDisplay: `${w},${h},96`, returnGeometry: 'true', geometryFormat: 'geojson', lang: 'it',
   });
+
+export function candidatesFrom(json) {
+  const out = [];
+  for (const r of json?.results || []) {
+    const g = r.geometry; const p = r.properties || r.attributes || {};
+    const paths = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : [];
+    paths.forEach((coords, i) => out.push({ id: `${r.featureId || r.id}#${i}`, name: [p.target_name, p.name_it, p.name].find(Boolean) || '', coords }));
+  }
+  return out;
+}
 
 export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
   let popup = null;
@@ -62,7 +98,18 @@ export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
     el.className = 'route-pop';
     const t = document.createElement('b'); t.textContent = route.name;
     const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Apri come gita';
-    btn.addEventListener('click', () => { popup?.remove(); gita.openPoints(route.points, route.name); });
+    btn.addEventListener('click', async () => {
+      popup?.remove();
+      toast('Unisco i tratti dell\'itinerario…');
+      const getNear = async (lng, lat) => {
+        const d = 0.0015;
+        const res = await fetch(identifyUrl(lng, lat, [lng - d, lat - d, lng + d, lat + d], 100, 100).replace('tolerance=12', 'tolerance=4'));
+        return res.ok ? candidatesFrom(await res.json()) : [];
+      };
+      let full = route;
+      try { full = await joinSegments(route, getNear); } catch { /* resta il tratto toccato */ }
+      gita.openPoints(full.points, full.name);
+    });
     el.append(t, btn);
     popup = new maplibregl.Popup({ closeButton: false, offset: 8 }).setLngLat(lngLat).setDOMContent(el).addTo(map);
   };
@@ -83,4 +130,24 @@ export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
       } catch { return false; }
     })();
   });
+}
+
+// Prolunga la linea dai due capi chiedendo i tratti collegati.
+export async function joinSegments(route, getNear, maxSteps = 40, deadline = Date.now() + 25000) {
+  let line = route.points.map((p) => [p.lon, p.lat]);
+  const used = new Set([route.fid, `${route.fid}#0`]);
+  for (const side of ['end', 'start']) {
+    if (side === 'start') line.reverse();
+    for (let i = 0; i < maxSteps && Date.now() < deadline; i++) {
+      const end = line[line.length - 1];
+      let cands = [];
+      try { cands = await getNear(end[0], end[1]); } catch { break; }
+      const next = pickNext(line, cands, used, route.base);
+      if (!next) break;
+      used.add(next.id);
+      line = line.concat(next.coords.slice(1));
+    }
+    if (side === 'start') line.reverse();
+  }
+  return { ...route, points: line.map(([lon, lat]) => ({ lon, lat })) };
 }
