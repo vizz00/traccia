@@ -72,7 +72,7 @@ const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sh
 
 // Altre stazioni (Valle d'Aosta, Piemonte, Lombardia, SLF): le legge lo stesso servizio gratuito di Polvere
 // (Cloudflare Worker) con i permessi che i siti originali non danno.
-// Dati: Dati Meteo Asti (CC BY 2.5 IT), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
+// Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
 export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
 
 // "2026-12-14 13:00:42" (ora locale italiana) -> ISO UTC
@@ -91,12 +91,13 @@ const rad = (d) => (d * Math.PI) / 180;
 const distM = (a, b) => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(b[1] - a[1]) / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2));
 
 // Risposta del servizio -> punti, senza quelli già presenti (stessa posizione entro 200 m, es. MeteoSvizzera).
-// Fonte da citare: dal prefisso dell'id; se non è certo, l'elenco completo dato dal servizio.
-export function sourceOf(id, all = '') {
+// Fonte da citare, dal prefisso dell'id (senza prefisso noto: Dati Meteo Asti).
+export function sourceOf(id) {
   const i = String(id);
   if (i.startsWith('slf-')) return 'SLF';
   if (i.startsWith('lom-')) return 'ARPA Lombardia (CC BY 4.0)';
-  if (/^(slx|mch)-/.test(i)) return all;
+  if (i.startsWith('vda-')) return 'Centro Funzionale VdA (CC BY 4.0)';
+  if (i.startsWith('smn-')) return 'MeteoSvizzera';
   return 'Dati Meteo Asti (CC BY 2.5 IT)';
 }
 
@@ -111,7 +112,7 @@ export function networkFeatures(json, existing = []) {
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {
       abbr: String(st.id), name: String(st.n || '').trim(), ele: st.alt ?? null, src: 'rete',
       label: st.t != null ? `${Math.round(st.t)}°` : '',
-      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, s24: st.s24 ?? null, source: sourceOf(st.id, json.source || ''), time: romeToUtc(st.ts) || '',
+      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, s24: st.s24 ?? null, source: sourceOf(st.id), time: romeToUtc(st.ts) || '',
     } });
   }
   return out;
@@ -150,8 +151,9 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       loaded = true;
       try {
         const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-        const [a, b] = await Promise.all([get(NETWORK_URL), get(`${NETWORK_URL}?p=2`)]);
-        const all = { stations: [...(a?.stations || []), ...(b?.stations || [])], source: [a?.source, b?.source].filter(Boolean).join('; ') };
+        // ?p=2: le altre SLF. ?p=3: Centro Funzionale VdA.
+        const parts = await Promise.all(['', '?p=2', '?p=3'].map((q) => get(`${NETWORK_URL}${q}`)));
+        const all = { stations: parts.flatMap((x) => x?.stations || []) };
         gj.features.push(...networkFeatures(all, gj.features));
         map.getSource(id)?.setData(gj);
       } catch { /* resta la Svizzera */ }

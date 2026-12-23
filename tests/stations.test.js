@@ -71,7 +71,8 @@ test('fonte per stazione e neve 24 h nel popup', () => {
   assert.match(sourceOf('lom-12'), /ARPA/);
   assert.match(sourceOf('94:A4:08:E8:A9:15'), /Asti/);
   assert.match(sourceOf('antagnod'), /Asti/);
-  assert.equal(sourceOf('slx-ARO1', 'tutte'), 'tutte');
+  assert.match(sourceOf('vda-1040'), /Centro Funzionale VdA/);
+  assert.equal(sourceOf('smn-ZER'), 'MeteoSvizzera');
   const h = popupHtml({ name: 'A', ele: 1, source: 'SLF' }, { snow: 50, s24: 12, time: new Date() });
   assert.match(h, /ultime 24 h <b>12 cm/);
   assert.match(h, /Fonte: SLF/);
