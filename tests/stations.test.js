@@ -77,3 +77,13 @@ test('fonte per stazione e neve 24 h nel popup', () => {
   assert.match(h, /ultime 24 h <b>12 cm/);
   assert.match(h, /Fonte: SLF/);
 });
+
+import { parseHourly, loadHistory } from '../js/stations.js';
+test('storico orario MeteoSvizzera: coda tagliata, ultimi 30 giorni', async () => {
+  const now = Date.UTC(2026, 11, 23, 9);
+  const head = 'station_abbr;reference_timestamp;tre200h0;htoauths\nZER;23.12.2026 08:00;-6;17\n';
+  const tail = ';tre;5\nZER;01.10.2026 00:00;1;0\nZER;22.12.2026 23:00;-5.8;\n';
+  assert.deepEqual(parseHourly(head, tail, now).map((p) => [p[1], p[2]]), [[-5.8, null], [-6, 17]]);
+  const get = async () => ({ ok: true, json: async () => ({ source: 'x', points: [[1, 2, 3]] }) });
+  assert.match((await loadHistory({ src: 'rete', abbr: 'vda-1040' }, get)).source, /VdA/);
+});

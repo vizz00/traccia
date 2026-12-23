@@ -28,6 +28,7 @@ const SHELL = [
   'js/avalanche.js',
   'js/avalmap.js',
   'js/stations.js',
+  'js/station-chart.js',
   'js/search.js',
   'js/wind.js',
   'js/weather.js',
