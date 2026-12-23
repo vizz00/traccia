@@ -44,6 +44,11 @@ export function romeDate(date = new Date(), addDays = 0) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
+// "2026-12-23" -> "mer 23 dic"
+export function dayText(day) {
+  return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+}
+
 export function bulletinUrl(day, region, lang = 'it') {
   return `${BULLETIN_BASE}/${day}/${day}-${region}${lang ? `.${lang}` : ''}.json`;
 }

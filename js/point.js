@@ -1,6 +1,6 @@
 // Tocca un punto della mappa: quota, pendenza ed esposizione dal rilievo, bollettino valanghe della zona
 // (con i problemi che valgono per quel pendio) e meteo alla quota del punto.
-import { bulletinForPoint, inElevation, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { bulletinForPoint, inElevation, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
 import { weatherFor, weatherBody } from './weather.js';
 
 const ASPECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -31,12 +31,20 @@ export function initPoint({ map, maplibregl, runJob }) {
     card.hidden = true;
   }
 
+  // Se la scheda copre il punto toccato, la mappa si sposta quanto basta per lasciarlo in vista.
+  function keepVisible(lat, lon) {
+    const p = map.project([lon, lat]), r = card.getBoundingClientRect(), wide = window.innerWidth >= 700;
+    const maxTop = window.innerHeight * (wide ? 1 : 0.42); // la scheda cresce fino al 58% quando arrivano i dati
+    if (wide ? p.x < r.right + 40 : p.y > maxTop - 40) map.panBy(wide ? [p.x - (r.right + 100), 0] : [0, p.y - maxTop + 90], { duration: 350 });
+  }
+
   async function open(lat, lon) {
     const my = ++seq;
     P = { lat, lon, ele: NaN, slope: NaN, aspect: NaN, terrain: 'loading', av: { status: 'loading' }, wx: { status: 'loading' } };
     if (!marker) { const el = document.createElement('div'); el.className = 'pt-pin'; marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map); } else marker.setLngLat([lon, lat]);
     card.hidden = false;
     render();
+    keepVisible(lat, lon);
     try {
       const { data } = await runJob({ type: 'sample', z: TERRAIN_Z, pts: new Float64Array([lon, lat]) });
       if (my !== seq) return;
@@ -83,7 +91,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     const aspCode = Number.isFinite(P.aspect) ? ASPECT[Math.round(P.aspect / 45) % 8] : null;
     const applies = (p) => Number.isFinite(P.ele) && inElevation(p.elevation, P.ele) && (!p.aspectList.length || (aspCode && p.aspectList.includes(aspCode))) && P.slope >= 30 && p.type !== 'no_distinct_problem' && p.type !== 'favourable_situation';
     const rows = b.periods.map((p) => `${b.periods.length > 1 ? `<p class="gita-sub av-per">${esc(p.label)}</p>` : ''}${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
-    h += `${dayBtns}<p class="gita-sub"><b>${esc(zoneLabel(b.zoneName || a.zone.name || a.zone.id))}</b> · ${esc(a.day)}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>`;
+    h += `${dayBtns}<p class="gita-sub"><b>${esc(zoneLabel(b.zoneName || a.zone.name || a.zone.id))}</b> · ${esc(dayText(a.day))}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>`;
     h += rows;
     if (b.headline[0]) h += `<p class="gita-sub">${esc(b.headline[0])}</p>`;
     h += b.problems.length

@@ -54,15 +54,18 @@ export const BASES = [
 export const OVERLAYS = [
   {
     id: 'slope',
+    group: 'Pendio e valanghe',
     age: 'Rilievo LiDAR 2010–2023 circa: non tiene conto della neve',
     title: 'Pendenze',
     info: "Giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: LiDAR a ~3 m in Svizzera e in gran parte delle Alpi, più grossolane altrove. Compaiono da vicino.",
     kind: 'slope',
+    legend: [['#f5e400', '30°'], ['#f39200', '35°'], ['#e30613', '40°'], ['#a64ca6', '45°+']],
     on: false,
     opacity: 0.5,
   },
   {
     id: 'avalanche',
+    group: 'Pendio e valanghe',
     title: 'Bollettino valanghe',
     info: "Ogni zona ha il colore del grado più alto del bollettino di oggi. Il grado cambia con quota ed esposizione: tocca una zona per il bollettino completo. Da zoom 13 il colore sfuma. Vale per la zona, non per il singolo pendio. Fonti: EAWS, AINEVA, SLF, Météo-France e altri servizi (CC BY 4.0).",
     kind: 'avalanche',
@@ -72,6 +75,7 @@ export const OVERLAYS = [
   },
   {
     id: 'stations',
+    group: 'Neve e meteo',
     title: 'Stazioni meteo',
     info: "Temperatura attuale delle stazioni automatiche di MeteoSvizzera, SLF, Valle d'Aosta, Piemonte e Lombardia (le stesse di Polvere). Toccane una per neve al suolo (dove misurata), vento e raffiche. Licenze: Dati Meteo Asti CC BY 2.5 IT, Centro Funzionale VdA CC BY 4.0, Arpa Piemonte CC BY 4.0, ARPA Lombardia CC BY 4.0.",
     kind: 'stations',
@@ -80,6 +84,7 @@ export const OVERLAYS = [
   },
   {
     id: 'snow',
+    group: 'Neve e meteo',
     title: 'Neve dal satellite',
     info: "Azzurro dove Sentinel-2 ha visto neve (pixel 20 m, anche sotto il bosco), più intenso dove copre più terreno. Ogni punto mostra la foto più recente degli ultimi 3 giorni. Senza colore: terreno nudo o nuvole (nella gita sono distinti). Arriva con qualche giorno di ritardo: la neve di oggi non c'è. Con le frecce scegli il giorno. Fonte: Copernicus Land Monitoring Service (FSC).",
     kind: 'snow',
@@ -90,6 +95,7 @@ export const OVERLAYS = [
   },
   {
     id: 'wetsnow',
+    group: 'Neve e meteo',
     title: 'Neve bagnata (radar)',
     info: "Magenta dove il radar di Sentinel-1 vede neve bagnata: neve che fonde o presa dalla pioggia, quella delle valanghe di slittamento e delle slavine di primavera. Vede di notte e con le nuvole, a 60 m. Grigio chiaro: versanti in ombra radar, che non vede. Senza colore: neve asciutta, niente neve o bosco fitto (non si distinguono). Dato di circa 3 giorni, stessa data del livello neve. Fonte: Copernicus Land Monitoring Service (SWS).",
     kind: 'snow',
@@ -100,6 +106,7 @@ export const OVERLAYS = [
   },
   {
     id: 'ski-tour',
+    group: 'Percorsi e zone',
     age: 'Aggiornato da swisstopo ogni anno',
     title: 'Itinerari scialpinistici',
     info: 'Itinerari di scialpinismo di swisstopo e CAS. Linea piena: itinerario; tratteggio: tratto con più prudenza o da fare a piedi. Solo in Svizzera.',
@@ -114,6 +121,7 @@ export const OVERLAYS = [
   },
   {
     id: 'wildlife',
+    group: 'Percorsi e zone',
     age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',
     title: 'Zone di quiete della fauna',
     info: "Zone di quiete per la fauna (Wildruhezonen) e bandite di caccia. In inverno restane fuori, o sui percorsi segnati. Fonte: UFAM. Solo in Svizzera.",
@@ -128,6 +136,7 @@ export const OVERLAYS = [
   },
   {
     id: 'paths',
+    group: 'Percorsi e zone',
     age: 'Aggiornato da swisstopo ogni anno',
     title: 'Sentieri evidenziati',
     info: 'Sentieri escursionistici, alpini e di montagna di swisstopo, ben visibili sopra la mappa. Solo in Svizzera.',

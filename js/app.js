@@ -258,6 +258,7 @@ function setOverlayOn(o, on) {
   if (o.kind === 'avalanche' && on) avalMap.update();
   if (o.kind === 'stations' && on) stationsLayer.load();
   saveSettings();
+  updateLegend();
   offline?.refresh();
 }
 
@@ -294,12 +295,25 @@ function renderPanel() {
     baseRow.append(btn);
   }
   overlayList.innerHTML = '';
+  const lists = new Map();
+  const listFor = (g) => {
+    if (!lists.has(g)) {
+      const h = document.createElement('h3');
+      h.textContent = g;
+      const ul = document.createElement('ul');
+      ul.className = 'overlays';
+      overlayList.append(h, ul);
+      lists.set(g, ul);
+    }
+    return lists.get(g);
+  };
   for (const o of OVERLAYS) {
     const s = settings.overlays[o.id];
     const li = document.createElement('li');
-    li.className = 'overlay';
+    li.className = `overlay${s.on ? ' on' : ''}`;
     li.innerHTML = `
       <div class="overlay-head">
+        <i class="overlay-key key-${o.id}" aria-hidden="true"></i>
         <span class="overlay-title">${o.title}</span>
         <button type="button" class="info-btn" aria-label="Cosa mostra ${o.title}" aria-expanded="false">i</button>
         <label class="switch"><input type="checkbox" ${s.on ? 'checked' : ''} aria-label="${o.title}"><span></span></label>
@@ -336,15 +350,26 @@ function renderPanel() {
     const out = li.querySelector('output');
     const infoBtn = li.querySelector('.info-btn');
     const info = li.querySelector('.overlay-info');
-    check.addEventListener('change', () => { setOverlayOn(o, check.checked); opacity.hidden = !check.checked; });
+    check.addEventListener('change', () => { setOverlayOn(o, check.checked); opacity.hidden = !check.checked; li.classList.toggle('on', check.checked); });
     range.addEventListener('input', () => { out.textContent = `${range.value}%`; setOverlayOpacity(o, range.value / 100); });
     infoBtn.addEventListener('click', () => {
       info.hidden = !info.hidden;
       infoBtn.setAttribute('aria-expanded', String(!info.hidden));
     });
-    overlayList.append(li);
+    listFor(o.group).append(li);
   }
 }
+
+// Legenda sulla mappa: solo per i colori accesi che senza numeri non si leggono.
+const legendEl = document.getElementById('map-legend');
+function updateLegend() {
+  const z = map.getZoom();
+  const shown = OVERLAYS.filter((o) => settings.overlays[o.id].on && ((o.kind === 'slope' && z >= 11) || (o.kind === 'avalanche' && z >= 6 && z < 12.5)));
+  legendEl.innerHTML = shown.map((o) => `<p>${o.legend.filter(([, t]) => /^\d/.test(t)).map(([c, t]) => `<span><i style="background:${c}"></i>${o.kind === 'avalanche' ? t[0] : t}</span>`).join('')}</p>`).join('');
+  legendEl.hidden = !shown.length;
+}
+map.on('zoomend', updateLegend);
+updateLegend();
 
 function openPanel(open) {
   panel.hidden = !open;
