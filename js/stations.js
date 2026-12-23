@@ -1,6 +1,8 @@
 // Livello "Stazioni meteo": stazioni automatiche di MeteoSvizzera (dati aperti, CC BY).
 // Elenco: ogd-smn_meta_stations.csv; ultimi valori di tutte: VQHA80.csv; dettaglio di una stazione: ogd-smn_<sigla>_t_now.csv.
 // (La rete SLF/IMIS non permette l'uso da un'app web: manca l'intestazione CORS.)
+import { historyHtml, inRange, readAt, xOf, whenText, fmtT } from './station-chart.js';
+
 const BASE = 'https://data.geo.admin.ch';
 export const META_URL = `${BASE}/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv`;
 export const LATEST_URL = `${BASE}/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv`;
@@ -72,7 +74,7 @@ const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sh
 
 // Altre stazioni (Valle d'Aosta, Piemonte, Lombardia, SLF): le legge lo stesso servizio gratuito di Polvere
 // (Cloudflare Worker) con i permessi che i siti originali non danno.
-// Dati: Dati Meteo Asti (CC BY 2.5 IT), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
+// Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
 export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
 
 // "2026-12-14 13:00:42" (ora locale italiana) -> ISO UTC
@@ -91,6 +93,16 @@ const rad = (d) => (d * Math.PI) / 180;
 const distM = (a, b) => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(b[1] - a[1]) / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2));
 
 // Risposta del servizio -> punti, senza quelli già presenti (stessa posizione entro 200 m, es. MeteoSvizzera).
+// Fonte da citare, dal prefisso dell'id (senza prefisso noto: Dati Meteo Asti).
+export function sourceOf(id) {
+  const i = String(id);
+  if (i.startsWith('slf-')) return 'SLF';
+  if (i.startsWith('lom-')) return 'ARPA Lombardia (CC BY 4.0)';
+  if (i.startsWith('vda-')) return 'Centro Funzionale VdA (CC BY 4.0)';
+  if (i.startsWith('smn-')) return 'MeteoSvizzera';
+  return 'Dati Meteo Asti (CC BY 2.5 IT)';
+}
+
 export function networkFeatures(json, existing = []) {
   const out = [];
   const have = existing.map((f) => f.geometry.coordinates);
@@ -102,10 +114,79 @@ export function networkFeatures(json, existing = []) {
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {
       abbr: String(st.id), name: String(st.n || '').trim(), ele: st.alt ?? null, src: 'rete',
       label: st.t != null ? `${Math.round(st.t)}°` : '',
-      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, time: romeToUtc(st.ts) || '',
+      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, s24: st.s24 ?? null, source: sourceOf(st.id), time: romeToUtc(st.ts) || '',
     } });
   }
   return out;
+}
+
+const hourlyUrl = (abbr, part) => `${BASE}/ch.meteoschweiz.ogd-smn/${abbr.toLowerCase()}/ogd-smn_${abbr.toLowerCase()}_h_${part}.csv`;
+
+// File orari MeteoSvizzera -> [[secondi, temperatura, neve al suolo]] degli ultimi 30 giorni.
+// `tail` è la coda del file annuale: la prima riga può essere tagliata e si scarta.
+export function parseHourly(head, tail, now = Date.now()) {
+  const names = String(head).split(/\r?\n/)[0].trim().split(';');
+  const iD = names.indexOf('reference_timestamp'), iT = names.indexOf('tre200h0'), iSnow = names.indexOf('htoauths');
+  const hours = new Map();
+  for (const line of `${tail}\n${head}`.split('\n')) {
+    const c = line.trim().split(';');
+    if (c.length !== names.length) continue;
+    const at = parseDotStamp(c[iD])?.getTime();
+    if (!at || at < now - 30 * 86400000) continue;
+    const t = num(c[iT]), s = iSnow >= 0 ? num(c[iSnow]) : null;
+    if (t != null || s != null) hours.set(at / 1000, [at / 1000, t, s == null ? null : Math.max(0, Math.round(s))]);
+  }
+  return [...hours.values()].sort((a, b) => a[0] - b[0]);
+}
+
+// Storico di una stazione: { source, maxDays?, points }. Le stazioni della rete dal servizio di Polvere, le svizzere da MeteoSvizzera.
+export async function loadHistory(p, get = fetch) {
+  if (p.src === 'rete') {
+    const r = await get(`${NETWORK_URL}?h=${encodeURIComponent(p.abbr)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    if (!Array.isArray(j.points)) throw new Error('storico non disponibile');
+    return { ...j, source: sourceOf(p.abbr) };
+  }
+  const ok = async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); };
+  // Del file annuale (più di 1 MB) bastano gli ultimi 130 kB; se il browser rifiuta la richiesta, si legge tutto.
+  const url = hourlyUrl(p.abbr, 'recent');
+  const tail = get(url, { headers: { Range: 'bytes=-130000' } }).then(ok).catch(() => get(url).then(ok));
+  const [now, recent] = await Promise.all([get(hourlyUrl(p.abbr, 'now')).then(ok), tail]);
+  return { source: 'MeteoSvizzera', points: parseHourly(now, recent) };
+}
+
+// Riquadro dello storico dentro il fumetto: periodo scelto e lettura sotto il dito.
+export function mountHistory(box, data, state) {
+  const draw = () => { box.innerHTML = historyHtml(data, state.days); };
+  const read = (e) => {
+    const plot = e.target.closest?.('[data-sh-plot]');
+    if (!plot) return;
+    const from = +plot.dataset.from, to = +plot.dataset.to;
+    const svg = plot.querySelector('svg');
+    const r = svg.getBoundingClientRect();
+    const days = data.maxDays ? Math.min(state.days, 3) : state.days;
+    const pt = readAt(inRange(data.points, days, to), (e.clientX - r.left) / r.width, from, to);
+    if (!pt) return;
+    for (const el of plot.querySelectorAll('[data-val]')) {
+      const v = pt[+el.dataset.val];
+      el.innerHTML = `<small>${whenText(pt[0])}</small> <b>${v == null ? '–' : el.dataset.val === '1' ? fmtT(v) : `${v} cm`}</b>`;
+    }
+    for (const line of plot.querySelectorAll('[data-cursor]')) {
+      line.setAttribute('x1', xOf(pt[0], from, to));
+      line.setAttribute('x2', xOf(pt[0], from, to));
+      line.style.display = '';
+    }
+  };
+  box.addEventListener('pointerdown', read);
+  box.addEventListener('pointermove', read);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-sh-days]');
+    if (!b) return;
+    state.days = +b.dataset.shDays;
+    draw();
+  });
+  draw();
 }
 
 export function popupHtml(p, d) {
@@ -115,8 +196,9 @@ export function popupHtml(p, d) {
   const rows = [];
   if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1)} °C</b>`);
   rows.push(d.snow != null ? `Neve al suolo <b>${Math.round(d.snow)} cm</b>` : 'Neve al suolo: non misurata qui');
+  if (d.s24 != null) rows.push(`Neve nelle ultime 24 h <b>${Math.round(d.s24)} cm</b>`);
   if (d.wind != null) rows.push(`Vento <b>${Math.round(d.wind)} km/h</b>${d.dir != null ? ` da ${compass(d.dir)}` : ''}${d.gust != null ? `, raffiche ${Math.round(d.gust)}` : ''}`);
-  return `${head}<p>${rows.join('<br>')}</p>${d.time ? `<small>Misura del ${fmt(d.time)}</small>` : ''}`;
+  return `${head}<p>${rows.join('<br>')}</p>${d.time ? `<small>Misura del ${fmt(d.time)}</small>` : ''}${p.source ? `<br><small>Fonte: ${esc(p.source)}</small>` : ''}`;
 }
 
 export function initStations({ map, maplibregl, id = 'stations', onAge, toast }) {
@@ -129,7 +211,7 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
     return latin1 ? new TextDecoder('windows-1252').decode(await r.arrayBuffer()) : r.text();
   }
 
-  const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, time: p.time ? new Date(p.time) : null });
+  const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, s24: p.s24, time: p.time ? new Date(p.time) : null });
 
   async function load() {
     if (loaded || loading) return;
@@ -140,8 +222,9 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       loaded = true;
       try {
         const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-        const [a, b] = await Promise.all([get(NETWORK_URL), get(`${NETWORK_URL}?p=2`)]);
-        const all = { stations: [...(a?.stations || []), ...(b?.stations || [])] };
+        // ?p=2: le altre SLF. ?p=3: Centro Funzionale VdA.
+        const parts = await Promise.all(['', '?p=2', '?p=3'].map((q) => get(`${NETWORK_URL}${q}`)));
+        const all = { stations: parts.flatMap((x) => x?.stations || []) };
         gj.features.push(...networkFeatures(all, gj.features));
         map.getSource(id)?.setData(gj);
       } catch { /* resta la Svizzera */ }
@@ -161,17 +244,23 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
     loading = false;
   }
 
+  const state = { days: 3 };
   map.on('click', `${id}-dot`, async (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    if (p.src === 'rete') {
-      new maplibregl.Popup({ closeButton: true, maxWidth: '260px', className: 'st-popup' }).setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p, fromProps(p))).addTo(map);
-      return;
+    const at = e.features[0].geometry.coordinates;
+    const root = document.createElement('div');
+    root.innerHTML = '<div></div><div class="st-history"><p class="sh-none">Carico lo storico…</p></div>';
+    const [now, box] = root.children;
+    now.innerHTML = p.src === 'rete' ? popupHtml(p, fromProps(p)) : popupHtml(p, null).replace('Misure non disponibili ora.', 'Carico…');
+    // La stazione va in basso: sopra resta posto per i grafici.
+    map.easeTo({ center: at, offset: [0, map.getContainer().clientHeight * 0.38] });
+    new maplibregl.Popup({ closeButton: true, anchor: 'bottom', maxWidth: 'min(360px, calc(100vw - 20px))', className: 'st-popup' }).setLngLat(at).setDOMContent(root).addTo(map);
+    if (p.src !== 'rete') {
+      text(nowUrl(p.abbr)).then(parseNow).catch(() => null).then((d) => { now.innerHTML = popupHtml(p, d); });
     }
-    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '260px', className: 'st-popup' }).setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p, null).replace('Misure non disponibili ora.', 'Carico…')).addTo(map);
-    let d = null;
-    try { d = parseNow(await text(nowUrl(p.abbr))); } catch { /* resta null */ }
-    popup.setHTML(popupHtml(p, d));
+    try { mountHistory(box, await loadHistory(p), state); }
+    catch { box.innerHTML = '<p class="sh-none">Storico non disponibile ora.</p>'; }
   });
   map.on('mouseenter', `${id}-dot`, () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', `${id}-dot`, () => { map.getCanvas().style.cursor = ''; });

@@ -328,6 +328,9 @@ body.searching .brand { display: none; }
 .search-results .empty { padding: 12px; color: var(--muted); }
 
 /* Fumetto delle stazioni meteo: stesso tema scuro dell'app */
+.st-popup { z-index: 5; width: 360px; }
+body:has(.st-popup) .map-buttons { visibility: hidden; }
+.st-popup .maplibregl-popup-content > div { max-height: 66vh; max-height: 66dvh; overflow-y: auto; overscroll-behavior: contain; }
 .st-popup .maplibregl-popup-content { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 34px 12px 14px; font: 15px/1.45 inherit; font-family: inherit; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 .st-popup strong { font-size: 17px; }
 .st-popup small { color: var(--muted); font-size: 13px; }
@@ -346,3 +349,25 @@ body.searching .brand { display: none; }
 .snow-note { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .snow-note ul { margin: 6px 0 4px; padding-left: 18px; font-size: 14px; }
 .snow-note .gita-sub { margin: 4px 0 0; }
+
+/* Grafici dello storico (come in Polvere): azzurro sotto zero e neve, arancio sopra zero */
+.sh-ranges { display: flex; justify-content: space-between; gap: 14px; margin: 8px 0; }
+.sh-ranges button { flex: 1; min-height: 36px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.sh-ranges button[aria-pressed="true"] { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
+.sh-ranges button:disabled { opacity: .35; cursor: default; }
+.sh-plot { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sh-plot svg { display: block; width: 100%; height: auto; }
+.sh-plot text { fill: var(--muted); font-size: 10px; }
+.sh-head { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 0 2px; font-size: 14px; font-weight: 600; }
+.st-popup .sh-val small { margin-right: 4px; font-weight: 400; }
+.st-popup .sh-val b { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+.sh-grid { stroke: var(--line); stroke-width: 1; }
+.sh-zero { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.sh-line { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.sh-area { stroke: none; opacity: .2; }
+.sh-line.sh-cold { stroke: #8fe3ff; }
+.sh-area.sh-cold { fill: #8fe3ff; }
+.sh-line.sh-warm { stroke: #ffb25c; }
+.sh-area.sh-warm { fill: #ffb25c; }
+.sh-cursor { stroke: var(--text); stroke-width: 1; }
+.st-popup p.sh-note, .st-popup p.sh-none { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
