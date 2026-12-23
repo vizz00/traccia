@@ -218,8 +218,8 @@ setTimeout(closeAttrib, 600);
       if (t.hidden) continue;
       for (const o of els) {
         if (o === t || o.hidden) continue;
-        if (o.id === 'point-card') document.getElementById('point-close')?.click();
-        else if (o.id === 'layers-panel') openPanel(false);
+        if (o.id === 'layers-panel') { cardUnder = null; openPanel(false); }
+        else if (o.id === 'point-card' && t.id !== 'layers-panel') document.getElementById('point-close')?.click();
         else o.hidden = true;
       }
     }
@@ -371,14 +371,21 @@ function updateLegend() {
 map.on('zoomend', updateLegend);
 updateLegend();
 
+// Il menu livelli si apre sopra la gita (o il punto) e, chiudendolo, la scheda torna com'era.
+let cardUnder = null;
 function openPanel(open) {
+  if (open && panel.hidden) cardUnder = ['gita-card', 'point-card'].map((id) => document.getElementById(id)).find((el) => !el.hidden) || null;
   panel.hidden = !open;
+  if (!open && cardUnder) { cardUnder.hidden = false; cardUnder = null; }
   document.getElementById('btn-layers').setAttribute('aria-expanded', String(open));
 }
 document.getElementById('btn-layers').addEventListener('click', () => openPanel(panel.hidden));
 document.getElementById('panel-close').addEventListener('click', () => openPanel(false));
-map.on('click', () => openPanel(false));
-map.on('click', () => { const s = document.getElementById('gpx-sheet'); if (s) s.hidden = true; });
+// Dopo gli altri ascoltatori del tocco: così point.js vede il foglio ancora aperto e quel tocco serve solo a chiuderlo.
+map.on('click', () => setTimeout(() => {
+  if (!panel.hidden) openPanel(false);
+  document.getElementById('gpx-sheet').hidden = true;
+}));
 renderPanel();
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
 map.once('load', () => avalMap.update());

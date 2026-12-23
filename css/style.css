@@ -376,12 +376,14 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 /* ---------- Barra principale ---------- */
 .main-nav { display: contents; }
 .map-btn em { display: none; }
+@media (min-width: 700px) { #btn-search { order: -2; } #btn-layers { order: -1; } }
 @media (max-width: 699px) {
-  /* Telefono: le quattro azioni stanno in basso con il nome, come in Polvere; sulla mappa restano posizione e 3D. */
+  /* Telefono: Cerca, Gita e Disegna stanno in basso con il nome, come in Polvere. Livelli, posizione e 3D restano
+     in colonna sulla mappa: si usano anche con una gita aperta. */
   :root { --nav-h: 60px; }
   .main-nav {
     position: fixed; z-index: 5; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(3, 1fr);
     padding-bottom: env(safe-area-inset-bottom);
     /* non del tutto opaca: con un fondo pieno Chromium lascia una striscia vuota in cima alla mappa */
     background: color-mix(in srgb, var(--bg-2) 97%, transparent); border-top: 1px solid var(--line);
