@@ -64,3 +64,15 @@ test('rete di stazioni: punti con etichetta, niente doppioni, ora italiana -> UT
   assert.equal(romeToUtc('2026-07-14 12:30:00'), '2026-07-14T10:30:00.000Z');
   assert.match(popupHtml(f[0].properties, { snow: 34, time: new Date() }), /rete di stazioni/);
 });
+
+import { sourceOf } from '../js/stations.js';
+test('fonte per stazione e neve 24 h nel popup', () => {
+  assert.equal(sourceOf('slf-BED4'), 'SLF');
+  assert.match(sourceOf('lom-12'), /ARPA/);
+  assert.match(sourceOf('94:A4:08:E8:A9:15'), /Asti/);
+  assert.match(sourceOf('antagnod'), /Asti/);
+  assert.equal(sourceOf('slx-ARO1', 'tutte'), 'tutte');
+  const h = popupHtml({ name: 'A', ele: 1, source: 'SLF' }, { snow: 50, s24: 12, time: new Date() });
+  assert.match(h, /ultime 24 h <b>12 cm/);
+  assert.match(h, /Fonte: SLF/);
+});

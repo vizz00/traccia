@@ -91,6 +91,15 @@ const rad = (d) => (d * Math.PI) / 180;
 const distM = (a, b) => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(b[1] - a[1]) / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2));
 
 // Risposta del servizio -> punti, senza quelli già presenti (stessa posizione entro 200 m, es. MeteoSvizzera).
+// Fonte da citare: dal prefisso dell'id; se non è certo, l'elenco completo dato dal servizio.
+export function sourceOf(id, all = '') {
+  const i = String(id);
+  if (i.startsWith('slf-')) return 'SLF';
+  if (i.startsWith('lom-')) return 'ARPA Lombardia (CC BY 4.0)';
+  if (/^(slx|mch)-/.test(i)) return all;
+  return 'Dati Meteo Asti (CC BY 2.5 IT)';
+}
+
 export function networkFeatures(json, existing = []) {
   const out = [];
   const have = existing.map((f) => f.geometry.coordinates);
@@ -102,7 +111,7 @@ export function networkFeatures(json, existing = []) {
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {
       abbr: String(st.id), name: String(st.n || '').trim(), ele: st.alt ?? null, src: 'rete',
       label: st.t != null ? `${Math.round(st.t)}°` : '',
-      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, time: romeToUtc(st.ts) || '',
+      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, s24: st.s24 ?? null, source: sourceOf(st.id, json.source || ''), time: romeToUtc(st.ts) || '',
     } });
   }
   return out;
@@ -115,8 +124,9 @@ export function popupHtml(p, d) {
   const rows = [];
   if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1)} °C</b>`);
   rows.push(d.snow != null ? `Neve al suolo <b>${Math.round(d.snow)} cm</b>` : 'Neve al suolo: non misurata qui');
+  if (d.s24 != null) rows.push(`Neve nelle ultime 24 h <b>${Math.round(d.s24)} cm</b>`);
   if (d.wind != null) rows.push(`Vento <b>${Math.round(d.wind)} km/h</b>${d.dir != null ? ` da ${compass(d.dir)}` : ''}${d.gust != null ? `, raffiche ${Math.round(d.gust)}` : ''}`);
-  return `${head}<p>${rows.join('<br>')}</p>${d.time ? `<small>Misura del ${fmt(d.time)}</small>` : ''}`;
+  return `${head}<p>${rows.join('<br>')}</p>${d.time ? `<small>Misura del ${fmt(d.time)}</small>` : ''}${p.source ? `<br><small>Fonte: ${esc(p.source)}</small>` : ''}`;
 }
 
 export function initStations({ map, maplibregl, id = 'stations', onAge, toast }) {
@@ -129,7 +139,7 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
     return latin1 ? new TextDecoder('windows-1252').decode(await r.arrayBuffer()) : r.text();
   }
 
-  const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, time: p.time ? new Date(p.time) : null });
+  const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, s24: p.s24, time: p.time ? new Date(p.time) : null });
 
   async function load() {
     if (loaded || loading) return;
@@ -141,7 +151,7 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       try {
         const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         const [a, b] = await Promise.all([get(NETWORK_URL), get(`${NETWORK_URL}?p=2`)]);
-        const all = { stations: [...(a?.stations || []), ...(b?.stations || [])] };
+        const all = { stations: [...(a?.stations || []), ...(b?.stations || [])], source: [a?.source, b?.source].filter(Boolean).join('; ') };
         gj.features.push(...networkFeatures(all, gj.features));
         map.getSource(id)?.setData(gj);
       } catch { /* resta la Svizzera */ }
