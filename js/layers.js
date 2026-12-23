@@ -73,7 +73,7 @@ export const OVERLAYS = [
   {
     id: 'stations',
     title: 'Stazioni meteo',
-    info: "Temperatura attuale delle stazioni automatiche di MeteoSvizzera, SLF, Valle d'Aosta, Piemonte e Lombardia (le stesse di Polvere). Toccane una per neve al suolo (dove misurata), vento e raffiche. Licenze: Dati Meteo Asti CC BY 2.5 IT, Centro Funzionale VdA CC BY 4.0, ARPA Lombardia CC BY 4.0.",
+    info: "Temperatura attuale delle stazioni automatiche di MeteoSvizzera, SLF, Valle d'Aosta, Piemonte e Lombardia (le stesse di Polvere). Toccane una per neve al suolo (dove misurata), vento e raffiche. Licenze: Dati Meteo Asti CC BY 2.5 IT, Centro Funzionale VdA CC BY 4.0, Arpa Piemonte CC BY 4.0, ARPA Lombardia CC BY 4.0.",
     kind: 'stations',
     on: false,
     opacity: 1,

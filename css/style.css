@@ -369,5 +369,6 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 .sh-area.sh-cold { fill: #8fe3ff; }
 .sh-line.sh-warm { stroke: #ffb25c; }
 .sh-area.sh-warm { fill: #ffb25c; }
+.sh-bar { fill: #8fe3ff; }
 .sh-cursor { stroke: var(--text); stroke-width: 1; }
 .st-popup p.sh-note, .st-popup p.sh-none { margin: 6px 0 0; color: var(--muted); font-size: 12px; }

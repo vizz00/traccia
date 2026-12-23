@@ -1,7 +1,7 @@
 // Livello "Stazioni meteo": stazioni automatiche di MeteoSvizzera (dati aperti, CC BY).
 // Elenco: ogd-smn_meta_stations.csv; ultimi valori di tutte: VQHA80.csv; dettaglio di una stazione: ogd-smn_<sigla>_t_now.csv.
 // (La rete SLF/IMIS non permette l'uso da un'app web: manca l'intestazione CORS.)
-import { historyHtml, inRange, readAt, xOf, whenText, fmtT } from './station-chart.js';
+import { historyHtml, shownDays, inRange, readAt, xOf, whenText, fmtT } from './station-chart.js';
 
 const BASE = 'https://data.geo.admin.ch';
 export const META_URL = `${BASE}/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv`;
@@ -74,7 +74,7 @@ const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sh
 
 // Altre stazioni (Valle d'Aosta, Piemonte, Lombardia, SLF): le legge lo stesso servizio gratuito di Polvere
 // (Cloudflare Worker) con i permessi che i siti originali non danno.
-// Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
+// Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), Arpa Piemonte (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
 export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
 
 // "2026-12-14 13:00:42" (ora locale italiana) -> ISO UTC
@@ -98,6 +98,7 @@ export function sourceOf(id) {
   const i = String(id);
   if (i.startsWith('slf-')) return 'SLF';
   if (i.startsWith('lom-')) return 'ARPA Lombardia (CC BY 4.0)';
+  if (i.startsWith('arpa-')) return 'Arpa Piemonte (CC BY 4.0)';
   if (i.startsWith('vda-')) return 'Centro Funzionale VdA (CC BY 4.0)';
   if (i.startsWith('smn-')) return 'MeteoSvizzera';
   return 'Dati Meteo Asti (CC BY 2.5 IT)';
@@ -165,12 +166,12 @@ export function mountHistory(box, data, state) {
     const from = +plot.dataset.from, to = +plot.dataset.to;
     const svg = plot.querySelector('svg');
     const r = svg.getBoundingClientRect();
-    const days = data.maxDays ? Math.min(state.days, 3) : state.days;
-    const pt = readAt(inRange(data.points, days, to), (e.clientX - r.left) / r.width, from, to);
+    const pt = readAt(inRange(data.points, shownDays(data, state.days), to), (e.clientX - r.left) / r.width, from, to);
     if (!pt) return;
     for (const el of plot.querySelectorAll('[data-val]')) {
       const v = pt[+el.dataset.val];
-      el.innerHTML = `<small>${whenText(pt[0])}</small> <b>${v == null ? '–' : el.dataset.val === '1' ? fmtT(v) : `${v} cm`}</b>`;
+      const i = el.dataset.val;
+      el.innerHTML = `<small>${whenText(pt[0])}</small> <b>${v == null ? '–' : i === '1' ? fmtT(v) : i === '3' ? `${String(v).replace('.', ',')} mm` : `${v} cm`}</b>`;
     }
     for (const line of plot.querySelectorAll('[data-cursor]')) {
       line.setAttribute('x1', xOf(pt[0], from, to));
@@ -222,8 +223,8 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
       loaded = true;
       try {
         const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-        // ?p=2: le altre SLF. ?p=3: Centro Funzionale VdA.
-        const parts = await Promise.all(['', '?p=2', '?p=3'].map((q) => get(`${NETWORK_URL}${q}`)));
+        // ?p=2: le altre SLF. ?p=3: Centro Funzionale VdA. ?p=4, 5, 6: Arpa Piemonte.
+        const parts = await Promise.all(['', '?p=2', '?p=3', '?p=4', '?p=5', '?p=6'].map((q) => get(`${NETWORK_URL}${q}`)));
         const all = { stations: parts.flatMap((x) => x?.stations || []) };
         gj.features.push(...networkFeatures(all, gj.features));
         map.getSource(id)?.setData(gj);
