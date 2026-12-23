@@ -2,12 +2,12 @@
 import { parseGPX } from './gpx.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
-import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, SNOW_MIN_FRAC } from './snow.js';
+import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, seenShare, SNOW_MIN_FRAC } from './snow.js';
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
 import { weatherFor, weatherBody } from './weather.js';
-import { bulletinForPoint, applyToTrack, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { bulletinForPoint, applyToTrack, noProblemsText, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
 const WARN = '#0b2a9c';
@@ -27,8 +27,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   const $ = (id) => document.getElementById(id);
   const openSheet = $('gpx-sheet'), card = $('gita-card'), body = $('gita-body');
   const fileInput = $('gpx-file'), urlInput = $('gpx-url'), btn = $('btn-gpx');
+  // Basta lo stile: 'load' aspetta tutte le tessere, e con poca rete la traccia non comparirebbe.
   let mapLoaded = map.loaded();
-  map.once('load', () => { mapLoaded = true; });
+  map.once('style.load', () => { mapLoaded = true; });
   let G = null; // gita corrente
   let limitMode = 'auto'; // 'auto' = dal bollettino; oppure 2, 3, 4 scelto a mano
   let avDay = 0; // 0 = oggi, 1 = domani
@@ -126,11 +127,23 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const b = G.s.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: fitPadding(), duration: 800, maxZoom: 15 });
     const mine = G;
+    // Con le quote nel GPX bollettino, meteo e neve non aspettano il rilievo.
+    if (G.gpxEle) loadOfficial(mine);
+    await loadTerrain(mine);
+    if (G === mine && !G.gpxEle) loadOfficial(mine);
+  }
+  function loadOfficial(mine) {
+    loadAvalanche(mine);
+    loadSnow(mine);
+    loadWeather(mine);
+  }
+  async function loadTerrain(mine) {
     try {
       const pts = new Float64Array(G.s.length * 2);
       G.s.forEach((p, i) => { pts[i * 2] = p.lon; pts[i * 2 + 1] = p.lat; });
-      const { data } = await runJob({ type: 'sample', z: TERRAIN_Z, pts });
+      const { data, coarse } = await runJob({ type: 'sample', z: TERRAIN_Z, pts });
       if (G !== mine) return;
+      G.coarse = coarse;
       const f = new Float32Array(data);
       const n = G.s.length;
       const dem = Array.from({ length: n }, (_, i) => f[i * 3]);
@@ -142,17 +155,31 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       if (G === mine) G.terrain = 'none';
     }
     if (G !== mine) return;
+    computeAv();
     drawOnMap();
     render();
-    loadAvalanche(mine);
     loadWind(mine);
-    loadSnow(mine);
     loadRisk(mine);
-    loadWeather(mine);
   }
+  // Tornata la rete: si completa quello che mancava.
+  window.addEventListener('online', async () => {
+    const mine = G;
+    if (!mine || !(mine.terrain === 'none' || mine.coarse)) return;
+    await loadTerrain(mine);
+    if (G === mine && (!mine.av || mine.av.status === 'error' || !mine.gpxEle)) loadOfficial(mine);
+  });
+  // App riaperta il giorno dopo: "Oggi" dev'essere oggi.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !G?.av?.day || G.av.day === romeDate(new Date(), avDay)) return;
+    loadAvalanche(G);
+    loadWeather(G);
+    loadWind(G);
+  });
 
   // ---------- Bollettino valanghe ----------
+  let avSeq = 0;
   async function loadAvalanche(mine) {
+    const ask = ++avSeq; // vale solo l'ultima richiesta (Oggi/Domani toccati in fretta)
     mine.av = { status: 'loading' };
     render();
     const e = mine.ele;
@@ -162,10 +189,10 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const day = romeDate(new Date(), avDay);
     try {
       const r = await bulletinForPoint(p.lat, p.lon, { day });
-      if (G !== mine) return;
+      if (G !== mine || ask !== avSeq) return;
       mine.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone, day } : { status: 'ok', ...r };
     } catch (err) {
-      if (G !== mine) return;
+      if (G !== mine || ask !== avSeq) return;
       mine.av = { status: 'error' };
     }
     computeAv();
@@ -245,9 +272,11 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const bare = sections(flag, G.d, G.ele, 1, 60, 40);
     if (!bare.length) return '';
     const day = fmtDay(n.date);
-    if (n.sum.snow === 0) return `<div class="snow-note"><b>Senza neve</b><p class="gita-sub">Sul percorso il satellite non vede neve (foto del ${day}).</p></div>`;
+    const seen = seenShare(n.sum);
+    const part = seen < 0.9 ? ` Il satellite ha visto solo il ${Math.max(1, Math.round(seen * 100))}% del percorso: il resto era coperto da nuvole o senza dati.` : '';
+    if (n.sum.snow === 0 && !part) return `<div class="snow-note"><b>Senza neve</b><p class="gita-sub">Sul percorso il satellite non vede neve (foto del ${day}).</p></div>`;
     const items = bare.slice(0, 6).map((b) => `<li>km ${km(b.d0)} – ${km(b.d1)} · ${km(b.len)} km${Number.isFinite(b.ele0) ? ` · ${Math.round(b.ele0)}→${Math.round(b.ele1)} m` : ''}</li>`).join('');
-    return `<div class="snow-note"><b>Tratti senza neve</b><ul>${items}</ul><p class="gita-sub">Dal satellite, foto del ${day}.</p></div>`;
+    return `<div class="snow-note"><b>Tratti senza neve</b><ul>${items}</ul><p class="gita-sub">Dal satellite, foto del ${day}.${part}</p></div>`;
   }
   async function loadWind(mine) {
     const e = mine.ele.filter(Number.isFinite);
@@ -349,7 +378,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         endMarker = new maplibregl.Marker({ element: dot('gita-pin gita-end') }).setLngLat(coords[coords.length - 1]).addTo(map);
       }
     };
-    if (mapLoaded) apply(); else map.once('load', apply);
+    if (mapLoaded) apply(); else map.once('style.load', apply);
   }
   function setCursor(i) {
     cursor = i;
@@ -393,7 +422,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       <div class="gita-profile" id="gita-profile"><svg id="gita-svg" role="img" aria-label="Profilo altimetrico colorato per pendenza"></svg><div class="gita-readout" id="gita-readout">Scorri sul profilo per vedere quota e pendenza</div></div>`;
     if (loading) html += '<p class="gita-sub">Calcolo le pendenze dal rilievo…</p>';
     else if (G.terrain === 'none') html += '<p class="gita-sub">Pendenze non disponibili (rilievo non raggiungibile o fuori copertura). Riprova con la rete.</p>';
-    else html += analysisHtml();
+    // Sopra le schede: vale per il profilo, le stime e le pendenze.
+    else if (G.coarse) html += '<p class="gita-sub"><b>Rilievo poco preciso:</b> la rete non ha risposto e le pendenze possono essere sottostimate.</p>';
+    html += tabsHtml();
     body.innerHTML = html;
     $('gita-close').addEventListener('click', clearGita);
     const fold = $('gita-fold');
@@ -406,18 +437,21 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     updateReadout();
   }
 
-  function analysisHtml() {
+  // Bollettino, meteo e neve non dipendono dal rilievo: si vedono anche mentre si carica o se manca.
+  function tabsHtml() {
+    const ok = G.terrain === 'ok';
+    const need = (what) => `<p class="gita-sub">${G.terrain === 'loading' ? 'Aspetto il rilievo…' : what}</p>`;
+    return `
+      <div class="chips gita-tabs" role="group" aria-label="Sezioni della gita">${TABS.map(([k, t]) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>
+      ${tab === 'av' ? bulletinHtml() + (ok ? estimates() : '') : tab === 'wx' ? (meteoHtml() || need('Senza le quote niente meteo.')) + snowHtml() : ok ? slopesHtml() : need('Senza il rilievo niente pendenze.')}`;
+  }
+  function slopesHtml() {
     const km = kmPerBand(G.slope, G.d);
     const lim = limits();
     const secs = sections(G.slope, G.d, G.ele, lim);
     const bins = aspectBins(G.slope, G.aspect, G.d, 30);
     const binsMax = Math.max(...bins);
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
-    return `
-      <div class="chips gita-tabs" role="group" aria-label="Sezioni della gita">${TABS.map(([k, t]) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>
-      ${tab === 'av' ? bulletinHtml() + estimates() : tab === 'wx' ? (meteoHtml() || '<p class="gita-sub">Senza quote niente meteo.</p>') + snowHtml() : slopesHtml({ km, lim, secs, bins, binsMax, steep })}`;
-  }
-  function slopesHtml({ km, lim, secs, bins, binsMax, steep }) {
     return `
       <h3>Pendenza del terreno</h3>
       <div class="gita-grid">
@@ -522,8 +556,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-day="${n}" aria-pressed="${n === avDay}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
     let h = '';
     if (!a || a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>' + dayBtns;
-    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui: scegli tu il grado.</p>';
-    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora. Scegli tu il grado.</p>${dayBtns}`;
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui: scegli tu il grado nella scheda Pendenze.</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora. Scegli tu il grado nella scheda Pendenze.</p>${dayBtns}`;
     if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? a.zone.name : a.zone.id)} non ancora pubblicato per ${avDay ? 'domani' : 'oggi'}.</p>${dayBtns}`;
     const b = a.bulletin;
     const zoneName = b.zoneName || a.zone.name || a.zone.id;
@@ -536,9 +570,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       <p class="gita-sub"><b>${esc(zoneLabel(zoneName))}</b> · ${esc(dayText(a.day))}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>
       ${rows}
       ${b.headline[0] ? `<p class="gita-sub">${esc(b.headline[0])}</p>` : ''}
-      ${probs.length ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${probs.map((p) => `<li><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>` : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>'}`;
+      ${probs.length ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${probs.map((p) => `<li><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>` : `<p class="gita-sub">${noProblemsText(b)}</p>`}`;
     const w = warnSections();
-    if (probs.length) {
+    if (probs.length && G.terrain === 'ok') {
       const wb = w.length
         ? `<p class="gita-sub">Tratti con pendenza ≥30° su esposizione e quota dei problemi (evidenziati in blu scuro sulla mappa).</p><ul class="gita-secs">${w.map((s, i) => `
           <li><button type="button" data-warn="${i}"><b>km ${(s.d0 / 1000).toFixed(1).replace('.', ',')} – ${(s.d1 / 1000).toFixed(1).replace('.', ',')}</b>

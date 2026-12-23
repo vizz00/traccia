@@ -47,7 +47,7 @@ for (const w of slopeWorkers) {
     const p = pending.get(e.data.id);
     if (!p) return;
     pending.delete(e.data.id);
-    if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve({ data: e.data.data });
+    if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve({ data: e.data.data, coarse: e.data.coarse });
   };
 }
 function runJob(job) {
@@ -61,8 +61,19 @@ maplibregl.addProtocol('snow', snowProtocol);
 maplibregl.addProtocol('slope', (params) => {
   // slope://z/x/y
   const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
-  return runJob({ type: 'slope', z, x, y });
+  return runJob({ type: 'slope', z, x, y }).then((r) => { if (r.coarse) coarseSlope(); return r; });
 });
+// Rete debole: qualche tessera delle pendenze viene dal rilievo grossolano. Lo si dice e si riprova.
+let coarseTimer = 0, coarseTries = 0;
+function coarseSlope() {
+  if (coarseTimer) return;
+  toast('Rete debole: pendenze poco precise, i pendii ripidi possono sembrare più dolci.');
+  coarseTimer = setTimeout(() => {
+    coarseTimer = 0;
+    if (navigator.onLine && coarseTries++ < 5) map.getSource('slope')?.setTiles(['slope://{z}/{x}/{y}']);
+  }, 20000);
+}
+window.addEventListener('online', () => { coarseTries = 0; map.getSource('slope')?.setTiles(['slope://{z}/{x}/{y}']); });
 // Rilievo Mapterhorn per 3D e ombreggiatura
 // (fino a zoom 12 tutto il mondo; 13-14 LiDAR dove c'è, altrimenti zoom 12 ingrandito)
 maplibregl.addProtocol('dem', (params) => {
@@ -236,6 +247,7 @@ map.on('moveend', () => {
 // ---------- Neve dal satellite: data delle tessere ----------
 snowState.listeners.push((d) => { for (const o of OVERLAYS) if (o.kind === 'snow') map.getSource(o.id)?.setTiles([snowTiles(o.product, d)]); });
 ensureSnowDate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureSnowDate(); });
 
 // ---------- Pannello livelli ----------
 const panel = document.getElementById('layers-panel');
@@ -387,17 +399,23 @@ map.on('click', () => setTimeout(() => {
   document.getElementById('gpx-sheet').hidden = true;
 }));
 renderPanel();
-const avalMap = initAvalancheMap({ map, toast, onAge: (t) => t && setAge('avalanche', `Bollettino pubblicato il ${shortDate(t)}`) });
-map.once('load', () => avalMap.update());
+const avalMap = initAvalancheMap({ map, toast, onAge: (t) => setAge('avalanche', t ? `Bollettino pubblicato il ${shortDate(t)}` : '') });
+map.once('style.load', () => avalMap.update());
 initSearch({ map, maplibregl, toast });
 const stationsLayer = initStations({ map, maplibregl, toast, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
-map.once('load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
+map.once('style.load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
 
 // ---------- Posizione ----------
 const locBtn = document.getElementById('btn-locate');
 let watchId = null;
 let follow = false;
 let me = null;
+// Segnale perso: il punto diventa grigio (ultima posizione nota) e si continua a cercare.
+let lost = false;
+function setLost(v) {
+  lost = v;
+  me?.getElement().classList.toggle('stale', v);
+}
 function showMe(pos) {
   const ll = [pos.coords.longitude, pos.coords.latitude];
   if (!me) {
@@ -407,6 +425,7 @@ function showMe(pos) {
   } else me.setLngLat(ll);
   if (follow) map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), 14), duration: 600 });
   follow = false;
+  setLost(false);
   locBtn.classList.add('active');
 }
 locBtn.addEventListener('click', () => {
@@ -417,14 +436,28 @@ locBtn.addEventListener('click', () => {
     follow = false;
     return;
   }
-  if (watchId === null) {
-    watchId = navigator.geolocation.watchPosition(showMe, (err) => {
-      locBtn.classList.remove('active');
+  if (watchId === null) startWatch();
+});
+function startWatch() {
+  watchId = navigator.geolocation.watchPosition(showMe, (err) => {
+    locBtn.classList.remove('active');
+    if (err.code === 1) {
       navigator.geolocation.clearWatch(watchId);
       watchId = null;
-      toast(err.code === 1 ? 'Permesso di posizione negato. Attivalo in Impostazioni › Safari › Posizione.' : 'Non trovo la posizione.');
-    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
-  }
+      setLost(true);
+      toast('Permesso di posizione negato. Attivalo in Impostazioni › Safari › Posizione.');
+      return;
+    }
+    if (!lost) toast(me ? 'Segnale GPS perso: il punto grigio è l\'ultima posizione nota. Continuo a cercare.' : 'Non trovo ancora la posizione. Continuo a cercare.');
+    setLost(true);
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+// Tornando all'app il GPS può essersi fermato: si riavvia, e il punto resta grigio finché non arriva una posizione nuova.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || watchId === null) return;
+  navigator.geolocation.clearWatch(watchId);
+  setLost(true);
+  startWatch();
 });
 
 // ---------- 3D (solo col pulsante) ----------
@@ -469,7 +502,7 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
-window.addEventListener('offline', () => toast('Sei offline: vedi solo le zone scaricate o già aperte.'));
+window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quello che hai già aperto da poco.'));
 
 const gita = initGita({ map, maplibregl, runJob, toast });
 initRoutePick({ map, maplibregl, gita, toast, isOn: (id) => !!settings.overlays[id]?.on });

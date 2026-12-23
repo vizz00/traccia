@@ -54,3 +54,18 @@ test('griglia: celle <= maxSide e conversione di andata e ritorno', () => {
   const [lon, lat] = cellToLonLat(spec, c, r);
   assert.ok(Math.abs(lon - 7.1) < 0.01 && Math.abs(lat - 46.1) < 0.01);
 });
+
+import { terrainSlope, steepMeters } from '../js/route.js';
+test('non attraversa in costa un pendio oltre la soglia se accanto c\'è una terrazza', () => {
+  // versante a 45° con una terrazza piana due celle più in basso; A e B alla stessa quota
+  const nx = 110, ny = 60, cell = 12, h = new Float32Array(nx * ny);
+  const drop = (r) => cell * Math.tan(((r < 30 ? 45 : 3) * Math.PI) / 180);
+  for (let c = 0; c < nx; c++) { let z = 2500; for (let r = 0; r < ny; r++) { h[r * nx + c] = z; z -= drop(r); } }
+  const grid = { h, nx, ny, cellX: cell, cellY: cell };
+  const p = findPath(grid, [2, 28], [107, 28], { maxDeg: 35 });
+  const s = terrainSlope(grid);
+  assert.ok(p.filter(([c, r]) => s[r * nx + c] > 35).length < 12);
+  assert.ok(steepMeters(grid, p, 35) < 150);
+  const wall = { ...grid, h: h.map((_, i) => 2500 - ((i / nx) | 0) * cell) }; // tutto a 45°: passa, ma lo dice
+  assert.ok(steepMeters(wall, findPath(wall, [2, 28], [107, 28], { maxDeg: 35 }), 35) > 1200);
+});

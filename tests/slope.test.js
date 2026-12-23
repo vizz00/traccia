@@ -54,3 +54,14 @@ test('ingrandimento delle quote: un piano resta un piano', () => {
   // al centro la pendenza in x è 10 m per pixel sorgente = 5 m per pixel nuovo
   assert.ok(Math.abs(up[4 * 8 + 4] - up[4 * 8 + 3] - 5) < 1e-4);
 });
+
+import { shrinkSlope, SLOPE_CLASSES as CLS } from '../js/slope.js';
+test('pendenze rimpicciolite: vince il pixel più ripido', () => {
+  const px = new Uint8ClampedArray(4 * 4 * 4);
+  px.set(CLS[3].rgba, 0); // giallo in (0,0)
+  px.set(CLS[1].rgba, (1 * 4 + 1) * 4); // rosso in (1,1)
+  const out = new Uint8ClampedArray(4 * 4 * 4);
+  shrinkSlope(px, 4, out, 1, 0);
+  assert.deepEqual([...out.subarray(2 * 4, 2 * 4 + 4)], CLS[1].rgba);
+  assert.equal(out[3 * 4 + 3], 0);
+});

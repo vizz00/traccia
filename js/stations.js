@@ -47,7 +47,7 @@ export function parseLatest(text) {
   for (const r of parseCsv(text)) {
     const t = parseStamp(r.Date);
     if (t && (!time || t > time)) time = t;
-    out.set(r['Station/Location'], { temp: num(r.tre200s0), wind: num(r.fu3010z0) });
+    out.set(r['Station/Location'], { temp: num(r.tre200s0), wind: num(r.fu3010z0), time: t });
   }
   return { map: out, time };
 }
@@ -77,9 +77,10 @@ const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sh
 // Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), Arpa Piemonte (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
 export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
 
-// "2026-12-14 13:00:42" (ora locale italiana) -> ISO UTC
-export function romeToUtc(s) {
-  if (!s) return null;
+// "2026-12-14 13:00:42" oppure "14/12/2026 13:00" (ora locale italiana) -> ISO UTC
+export function romeToUtc(v) {
+  if (!v) return null;
+  const s = String(v).replace(/^(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1');
   if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) { const d = new Date(s); return Number.isNaN(d.getTime()) ? null : d.toISOString(); }
   const naive = new Date(`${String(s).replace(' ', 'T')}Z`);
   if (Number.isNaN(naive.getTime())) return null;
@@ -104,7 +105,11 @@ export function sourceOf(id) {
   return 'Dati Meteo Asti (CC BY 2.5 IT)';
 }
 
-export function networkFeatures(json, existing = []) {
+// Oltre queste ore una misura non è più "attuale" (alcune reti arrivano con 4-9 ore di ritardo).
+export const OLD_H = 12;
+export const isOld = (time, now = Date.now()) => !time || now - new Date(time).getTime() > OLD_H * 3600000;
+
+export function networkFeatures(json, existing = [], now = Date.now()) {
   const out = [];
   const have = existing.map((f) => f.geometry.coordinates);
   for (const st of json?.stations || []) {
@@ -112,10 +117,12 @@ export function networkFeatures(json, existing = []) {
     const c = [st.lon, st.lat];
     if (have.some((h) => distM(h, c) < 200)) continue;
     have.push(c);
+    const time = romeToUtc(st.ts) || '';
+    const old = isOld(time, now);
     out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {
       abbr: String(st.id), name: String(st.n || '').trim(), ele: st.alt ?? null, src: 'rete',
-      label: st.t != null ? `${Math.round(st.t)}°` : '',
-      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow ?? null, s24: st.s24 ?? null, source: sourceOf(st.id), time: romeToUtc(st.ts) || '',
+      label: st.t != null && !old ? `${Math.round(st.t)}°` : '', old,
+      temp: st.t ?? null, wind: st.avg ?? null, gust: st.gust ?? null, dir: st.dir ?? null, snow: st.snow == null ? null : Math.max(0, st.snow), s24: st.s24 ?? null, source: sourceOf(st.id), time,
     } });
   }
   return out;
@@ -195,6 +202,7 @@ export function popupHtml(p, d) {
   const head = `<strong>${esc(p.name)}</strong><br><small>${p.ele ?? '?'} m · ${p.src === 'rete' ? 'rete di stazioni' : 'MeteoSvizzera'}</small>`;
   if (!d) return `${head}<p>Misure non disponibili ora.</p>`;
   const rows = [];
+  if (isOld(d.time)) rows.push(d.time ? '<b class="st-old">Stazione ferma: valori vecchi</b>' : '<b class="st-old">Data della misura sconosciuta</b>');
   if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1).replace('.', ',')} °C</b>`);
   rows.push(d.snow != null ? `Neve al suolo <b>${Math.round(d.snow)} cm</b>` : 'Neve al suolo: non misurata qui');
   if (d.s24 != null) rows.push(`Neve nelle ultime 24 h <b>${Math.round(d.s24)} cm</b>`);
@@ -202,9 +210,13 @@ export function popupHtml(p, d) {
   return `${head}<p>${rows.join('<br>')}</p>${d.time ? `<small>Misura del ${fmt(d.time)}</small>` : ''}${p.source ? `<br><small>Fonte: ${esc(p.source)}</small>` : ''}`;
 }
 
+const REFRESH_MS = 10 * 60 * 1000;
+
 export function initStations({ map, maplibregl, id = 'stations', onAge, toast }) {
-  let loaded = false;
+  let loadedAt = 0, triedAt = 0;
   let loading = false;
+  const pages = ['', '?p=2', '?p=3', '?p=4', '?p=5', '?p=6'];
+  const last = pages.map(() => null); // ultima risposta buona di ogni pagina del servizio
 
   async function text(url, latin1 = false) {
     const r = await fetch(url);
@@ -215,32 +227,33 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
   const fromProps = (p) => ({ temp: p.temp, wind: p.wind, gust: p.gust, dir: p.dir, snow: p.snow, s24: p.s24, time: p.time ? new Date(p.time) : null });
 
   async function load() {
-    if (loaded || loading) return;
+    if (loading || Date.now() - loadedAt < REFRESH_MS) return;
+    triedAt = Date.now();
     loading = true;
     try {
       const gj = stationsGeoJSON(parseCsv(await text(META_URL, true)));
-      map.getSource(id)?.setData(gj);
-      loaded = true;
+      if (!loadedAt) map.getSource(id)?.setData(gj); // la prima volta i punti compaiono subito
+      loadedAt = Date.now();
       try {
         const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         // ?p=2: le altre SLF. ?p=3: Centro Funzionale VdA. ?p=4, 5, 6: Arpa Piemonte.
-        const parts = await Promise.all(['', '?p=2', '?p=3', '?p=4', '?p=5', '?p=6'].map((q) => get(`${NETWORK_URL}${q}`)));
-        const all = { stations: parts.flatMap((x) => x?.stations || []) };
+        const parts = await Promise.all(pages.map((q) => get(`${NETWORK_URL}${q}`)));
+        parts.forEach((x, i) => { if (x) last[i] = x; });
+        const all = { stations: last.flatMap((x) => x?.stations || []) };
         gj.features.push(...networkFeatures(all, gj.features));
-        map.getSource(id)?.setData(gj);
       } catch { /* resta la Svizzera */ }
       try {
         const { map: latest, time } = parseLatest(await text(LATEST_URL));
         for (const f of gj.features) {
           if (f.properties.src) continue; // le altre hanno già l'etichetta
           const v = latest.get(f.properties.abbr);
-          f.properties.label = v && v.temp != null ? `${Math.round(v.temp)}°` : '';
+          f.properties.label = v && v.temp != null && !isOld(v.time) ? `${Math.round(v.temp)}°` : '';
         }
-        map.getSource(id)?.setData(gj);
         if (time) onAge?.(time);
       } catch { /* senza i valori restano i punti */ }
+      map.getSource(id)?.setData(gj);
     } catch {
-      toast?.('Stazioni meteo non raggiungibili ora.');
+      if (!loadedAt) toast?.('Stazioni meteo non raggiungibili ora.');
     }
     loading = false;
   }
@@ -265,5 +278,9 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
   });
   map.on('mouseenter', `${id}-dot`, () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', `${id}-dot`, () => { map.getCanvas().style.cursor = ''; });
+  // Ad app aperta (o riaperta dopo ore) le misure si rinnovano, se il livello è acceso.
+  const refresh = () => { if (!document.hidden && loadedAt && Date.now() - triedAt > REFRESH_MS / 2 && map.getLayoutProperty(`${id}-dot`, 'visibility') === 'visible') load(); };
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(refresh, 60 * 1000);
   return { load };
 }

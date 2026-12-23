@@ -1,6 +1,6 @@
 // Tocca un punto della mappa: quota, pendenza ed esposizione dal rilievo, bollettino valanghe della zona
 // (con i problemi che valgono per quel pendio) e meteo alla quota del punto.
-import { bulletinForPoint, inElevation, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { bulletinForPoint, inElevation, isProblem, noProblemsText, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
 import { weatherFor, weatherBody } from './weather.js';
 
 const ASPECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -10,7 +10,7 @@ const TERRAIN_Z = 14;
 
 export function initPoint({ map, maplibregl, runJob }) {
   const card = document.getElementById('point-card'), body = document.getElementById('point-body');
-  let seq = 0, P = null, marker = null, day = 0;
+  let seq = 0, avSeq = 0, P = null, marker = null, day = 0;
 
   const blocked = () => ['layers-panel', 'gpx-sheet'].some((id) => { const el = document.getElementById(id); return el && !el.hidden; });
   map.on('click', (e) => {
@@ -57,13 +57,14 @@ export function initPoint({ map, maplibregl, runJob }) {
   }
 
   async function loadBulletin(my) {
+    const ask = ++avSeq; // vale solo l'ultima richiesta (Oggi/Domani toccati in fretta)
     P.av = { status: 'loading' };
     render();
     try {
       const r = await bulletinForPoint(P.lat, P.lon, { day: romeDate(new Date(), day) });
-      if (my !== seq) return;
+      if (my !== seq || ask !== avSeq) return;
       P.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone } : { status: 'ok', ...r };
-    } catch { if (my !== seq) return; P.av = { status: 'error' }; }
+    } catch { if (my !== seq || ask !== avSeq) return; P.av = { status: 'error' }; }
     render();
   }
   async function loadWeather(my) {
@@ -89,14 +90,14 @@ export function initPoint({ map, maplibregl, runJob }) {
     const b = a.bulletin;
     const badge = (r) => { const c = DANGER_COLORS[r.level] || ['#2a4a3a', '#fff']; return `<i class="av-lvl" style="background:${c[0]};color:${c[1]}">${r.level ?? '–'}${esc(r.sub || '')}</i>`; };
     const aspCode = Number.isFinite(P.aspect) ? ASPECT[Math.round(P.aspect / 45) % 8] : null;
-    const applies = (p) => Number.isFinite(P.ele) && inElevation(p.elevation, P.ele) && (!p.aspectList.length || (aspCode && p.aspectList.includes(aspCode))) && P.slope >= 30 && p.type !== 'no_distinct_problem' && p.type !== 'favourable_situation';
+    const applies = (p) => Number.isFinite(P.ele) && inElevation(p.elevation, P.ele) && (!p.aspectList.length || (aspCode && p.aspectList.includes(aspCode))) && P.slope >= 30 && isProblem(p);
     const rows = b.periods.map((p) => `${b.periods.length > 1 ? `<p class="gita-sub av-per">${esc(p.label)}</p>` : ''}${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
     h += `${dayBtns}<p class="gita-sub"><b>${esc(zoneLabel(b.zoneName || a.zone.name || a.zone.id))}</b> · ${esc(dayText(a.day))}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>`;
     h += rows;
     if (b.headline[0]) h += `<p class="gita-sub">${esc(b.headline[0])}</p>`;
     h += b.problems.length
       ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${b.problems.map((p) => `<li class="${applies(p) ? 'pt-applies' : ''}"><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''}${applies(p) ? ' <em>vale su questo pendio</em>' : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>`
-      : '<p class="gita-sub">Nessun problema valanghivo segnalato.</p>';
+      : `<p class="gita-sub">${noProblemsText(b)}</p>`;
     return h + `<p class="gita-note">Fonte: ${esc(b.provider || 'servizio valanghe ufficiale')} via EAWS (CC BY 4.0). Il bollettino vale per tutta la zona, non per il singolo pendio.</p>`;
   }
 
