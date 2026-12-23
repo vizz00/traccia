@@ -97,6 +97,8 @@ export async function sampleSnow(points, date, loadTile) {
 }
 
 // Riassunto per la gita. frac: valore per punto; d: distanza (m); ele: quota (m).
+// Parte del percorso che il satellite ha visto davvero (senza nuvole).
+export const seenShare = (sum) => (sum.total ? sum.clear / sum.total : 0);
 export function snowSummary(frac, d, ele) {
   let total = 0, snow = 0, bare = 0, cloud = 0, unknown = 0;
   const snowEle = [];
@@ -118,10 +120,27 @@ export function snowSummary(frac, d, ele) {
 // ---- Parte che usa il browser (serve la rete: non si prova a mano) ----
 export const snowState = { date: null, latest: null, listeners: [] };
 export function setSnowDate(d) { snowState.date = d; snowState.listeners.forEach((f) => f(d)); }
-let latestP = null;
+const LATEST_KEY = 'traccia-snow-latest';
+let latestP = null, latestOn = null;
+// Cerca la data una volta al giorno. 'no-store': la prova non deve finire tra le tessere salvate,
+// altrimenti un giorno ancora vuoto resterebbe "vuoto" per sempre.
 export function ensureSnowDate() {
-  latestP ||= latestDate(async (u) => { const r = await fetch(u); return r.ok ? (await r.blob()).size : 0; })
-    .then((d) => { snowState.latest = d; if (d && !snowState.date) setSnowDate(d); return snowState.date; });
+  const today = isoDay(Date.now());
+  if (latestP && latestOn === today) return latestP;
+  latestOn = today;
+  latestP = latestDate(async (u) => { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? (await r.blob()).size : 0; })
+    .then((found) => {
+      let d = found;
+      try {
+        if (d) localStorage.setItem(LATEST_KEY, d);
+        else d = localStorage.getItem(LATEST_KEY); // senza rete: l'ultima data trovata
+      } catch { /* ok */ }
+      if (!found) latestOn = null; // si riprova alla prossima richiesta
+      const follow = !snowState.date || snowState.date === snowState.latest; // non si tocca un giorno scelto a mano
+      snowState.latest = d;
+      if (d && follow && d !== snowState.date) setSnowDate(d);
+      return snowState.date;
+    });
   return latestP;
 }
 

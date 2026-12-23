@@ -79,6 +79,21 @@ export function slopeFromHeights(h, size, z, y) {
   return out;
 }
 
+// Pendenze (Uint8ClampedArray RGBA) rimpicciolite di 2: ogni pixel prende il più ripido dei quattro,
+// così da lontano i pendii ripidi non spariscono nella media. Scrive nel quadrante (qx, qy) di `out`.
+export function shrinkSlope(rgba, size, out, qx, qy) {
+  const half = size / 2;
+  const rank = (i) => (rgba[i + 3] ? SLOPE_CLASSES.length - SLOPE_CLASSES.findIndex((c) => c.rgba[0] === rgba[i] && c.rgba[1] === rgba[i + 1]) : 0);
+  for (let y = 0; y < half; y++) {
+    for (let x = 0; x < half; x++) {
+      const a = (y * 2 * size + x * 2) * 4, b = a + size * 4;
+      let best = a, r = rank(a);
+      for (const i of [a + 4, b, b + 4]) { const k = rank(i); if (k > r) { r = k; best = i; } }
+      if (r) out.set(rgba.subarray(best, best + 4), ((qy * half + y) * size + qx * half + x) * 4);
+    }
+  }
+}
+
 export function slopeImage(rgba, size, z, y) {
   return slopeFromHeights(heightsFromRgba(rgba, size), size, z, y);
 }

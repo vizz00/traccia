@@ -49,3 +49,16 @@ test('livello mappa: grado più alto per zona, poligoni validi oggi, servizi nel
   assert.deepEqual(f.map((x) => [x.properties.id, x.properties.level]), [['IT-23-AO-20', 4], ['Y', 0]]);
   assert.ok(servicesIn([7, 45.9, 7.5, 46.0]).includes('IT-23'));
 });
+
+import { summarizeBulletin as sumB, applyToTrack as applyB, noProblemsText } from '../js/avalanche.js';
+test('"nessun problema" di SLF non è un problema; Météo-France non pubblica i problemi', () => {
+  const mk = (b) => ({ bulletins: [{ regions: [{ regionID: 'Z' }], dangerRatings: [{ mainValue: 'low' }], ...b }] });
+  const slf = sumB(mk({ avalancheProblems: [{ problemType: 'no_distinct_avalanche_problem', aspects: ['N'] }] }), 'Z');
+  assert.equal(slf.problems[0].label, 'Nessun problema evidente');
+  assert.equal(applyB(slf, [2500], [35], [0]).problems.length, 0);
+  assert.deepEqual(applyB(slf, [2500], [35], [0]).hit, [[]]);
+  assert.match(noProblemsText(slf), /Nessun problema/);
+  const fr = sumB(mk({}), 'Z');
+  assert.equal(fr.problemsPublished, false);
+  assert.match(noProblemsText(fr), /non fornisce/);
+});

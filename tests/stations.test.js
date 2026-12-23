@@ -56,7 +56,7 @@ test('rete di stazioni: punti con etichetta, niente doppioni, ora italiana -> UT
     { id: 'a:b', n: ' Pila ', alt: 2250, lat: 45.669, lon: 7.321, t: -2.8, avg: 5, gust: 8, dir: 14, snow: 34, ts: '2026-12-14 13:00:42' },
     { id: 'dup', n: 'Doppione', lat: 45.1001, lon: 7.2001, t: 1 },
     { id: 'x', lat: null, lon: 1 },
-  ] }, have);
+  ] }, have, Date.UTC(2026, 11, 14, 13));
   assert.equal(f.length, 1);
   assert.equal(f[0].properties.label, '-3°');
   assert.equal(f[0].properties.name, 'Pila');
@@ -96,4 +96,19 @@ test('Arpa Piemonte: fonte, 7 giorni e precipitazioni', () => {
   const h = historyHtml({ maxDays: 7, source: 'x', points: [[now - 3600, -2, 30, 1.2]] }, 30, now);
   assert.match(h, /Precipitazioni/);
   assert.match(h, /ultima settimana/);
+});
+
+import { isOld, parseLatest as latestOf } from '../js/stations.js';
+test('stazioni ferme o senza data: niente etichetta, avviso nel popup; neve mai negativa', () => {
+  const now = Date.UTC(2026, 11, 23, 14, 30);
+  const mk = (ts, extra = {}) => networkFeatures({ stations: [{ id: 'a', n: 'A', lat: 45, lon: 7, t: 2, ts, ...extra }] }, [], now)[0].properties;
+  assert.equal(mk('23/12/2026 15:25').time, '2026-12-23T14:25:00.000Z');
+  assert.equal(mk('23/12/2026 15:25').label, '2°');
+  assert.equal(mk('2026-10-22 15:25:00').label, '');
+  assert.equal(mk(null).label, '');
+  assert.equal(mk('2026-12-23T14:00:00Z', { snow: -5 }).snow, 0);
+  assert.equal(isOld('2026-12-23T05:00:00Z', now), false); // ARPA Lombardia arriva con ore di ritardo
+  assert.match(popupHtml({ name: 'A', src: 'rete' }, { temp: 2, time: new Date(0) }), /Stazione ferma/);
+  assert.match(popupHtml({ name: 'A', src: 'rete' }, { temp: 2, time: null }), /sconosciuta/);
+  assert.equal(latestOf('Station/Location;Date;tre200s0;fu3010z0\nZER;202612231410;-2;5\n').map.get('ZER').time.toISOString(), '2026-12-23T14:10:00.000Z');
 });

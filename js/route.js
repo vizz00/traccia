@@ -13,6 +13,39 @@ export function slopeCost(deg, maxDeg) {
   return 4.25 + (a - maxDeg) * 12;
 }
 
+// Pendenza del terreno (gradi) in ogni cella: conta il pendio che si attraversa, non solo quanto sale la traccia.
+export function terrainSlope({ h, nx, ny, cellX, cellY }) {
+  const out = new Float32Array(nx * ny);
+  const at = (c, r, self) => { const v = h[Math.min(ny - 1, Math.max(0, r)) * nx + Math.min(nx - 1, Math.max(0, c))]; return Number.isFinite(v) ? v : self; };
+  for (let r = 0; r < ny; r++) {
+    for (let c = 0; c < nx; c++) {
+      const v = h[r * nx + c];
+      if (!Number.isFinite(v)) { out[r * nx + c] = NaN; continue; }
+      const wx = (Math.min(nx - 1, c + 1) - Math.max(0, c - 1)) * cellX || cellX, wy = (Math.min(ny - 1, r + 1) - Math.max(0, r - 1)) * cellY || cellY;
+      out[r * nx + c] = (Math.atan(Math.hypot((at(c + 1, r, v) - at(c - 1, r, v)) / wx, (at(c, r + 1, v) - at(c, r - 1, v)) / wy)) * 180) / Math.PI;
+    }
+  }
+  return out;
+}
+
+// Costo in più per metro su un pendio di `deg` gradi: niente sotto la soglia meno 5°, poi cresce;
+// oltre la soglia è una barriera molto alta (ma non infinita, come slopeCost).
+export function terrainCost(deg, maxDeg) {
+  if (!(deg > maxDeg - 5)) return 0;
+  if (deg <= maxDeg) return (deg - maxDeg + 5) * 0.2;
+  return 6 + (deg - maxDeg) * 12;
+}
+
+// Metri del percorso su pendii oltre la soglia (quando non c'è altra via).
+export function steepMeters(grid, path, maxDeg, slope = terrainSlope(grid)) {
+  let m = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    if (Math.max(slope[a[1] * grid.nx + a[0]], slope[b[1] * grid.nx + b[0]]) > maxDeg) m += Math.hypot((b[0] - a[0]) * grid.cellX, (b[1] - a[1]) * grid.cellY);
+  }
+  return m;
+}
+
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // grid: { h: Float32Array (nx*ny, NaN = senza dati), nx, ny, cellX, cellY } (metri per cella).
@@ -20,6 +53,7 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 export function findPath(grid, start, end, { maxDeg = 35, avoid = null } = {}) {
   const { h, nx, ny, cellX, cellY } = grid;
   const idx = (c, r) => r * nx + c;
+  const slope = terrainSlope(grid);
   const s = idx(start[0], start[1]), e = idx(end[0], end[1]);
   const n = nx * ny;
   const g = new Float32Array(n).fill(Infinity);
@@ -69,7 +103,7 @@ export function findPath(grid, start, end, { maxDeg = 35, avoid = null } = {}) {
       if (closed[j] || !Number.isFinite(h[j]) || !Number.isFinite(h[i])) continue;
       const len = Math.hypot(dc * cellX, dr * cellY);
       const deg = (Math.atan2(h[j] - h[i], len) * 180) / Math.PI;
-      let cost = len * slopeCost(deg, maxDeg);
+      let cost = len * (slopeCost(deg, maxDeg) + terrainCost(slope[j], maxDeg));
       if (avoid && avoid[j]) cost *= 6;
       const ng = g[i] + cost;
       if (ng < g[j]) {
