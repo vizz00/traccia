@@ -43,9 +43,11 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     segs.forEach((s) => features.push({ type: 'Feature', properties: { state: s.state }, geometry: { type: 'LineString', coordinates: s.coords } }));
     map.getSource(SRC).setData({ type: 'FeatureCollection', features });
     const km = lengthM() / 1000;
+    const steep = segs.filter((s) => s.over >= 20);
+    const over = steep.reduce((a, s) => a + s.over, 0);
     const pending = segs.some((s) => s.state === 'pending');
     info.textContent = wp.length < 2 ? (assisted ? 'Tocca la mappa: il tracciato segue il terreno' : 'Tocca la mappa per aggiungere i punti')
-      : `${wp.length} punti · ${km.toFixed(km < 10 ? 2 : 1).replace('.', ',')} km${pending ? ' · calcolo…' : ''}`;
+      : `${wp.length} punti · ${km.toFixed(km < 10 ? 2 : 1).replace('.', ',')} km${pending ? ' · calcolo…' : over ? ` · ${Math.round(over / 10) * 10} m su pendii oltre ${Math.min(...steep.map((s) => s.maxDeg))}°` : ''}`;
     $('draw-done').disabled = wp.length < 2 || pending;
     $('draw-undo').disabled = wp.length === 0;
     $('draw-loop').disabled = wp.length < 3;
@@ -65,9 +67,11 @@ export function initDraw({ map, toast, openGpx, runJob }) {
       if (segs[i] !== seg) return; // nel frattempo cambiato
       const f = new Float32Array(data);
       const coords = [];
-      for (let k = 0; k < f.length; k += 2) coords.push([f[k], f[k + 1]]);
+      for (let k = 1; k < f.length; k += 2) coords.push([f[k], f[k + 1]]);
       seg.coords = coords;
       seg.state = 'route';
+      seg.over = f[0];
+      seg.maxDeg = maxDeg;
     } catch {
       if (segs[i] !== seg) return;
       seg.state = 'straight';

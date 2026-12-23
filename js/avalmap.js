@@ -33,37 +33,53 @@ export function zoneFeatures(geo, levels, day, seen = new Set()) {
 
 export const servicesIn = (b) => SERVICES.filter(([, w, s, e, n]) => b[0] <= e && b[2] >= w && b[1] <= n && b[3] >= s).map((x) => x[0]);
 
+const REFRESH_MS = 30 * 60 * 1000; // i servizi aggiornano il bollettino anche in giornata
+
 export function initAvalancheMap({ map, id = 'avalanche', onAge, toast }) {
-  const done = new Set();
-  const feats = [];
-  const seen = new Set();
-  let latest = null;
+  const services = new Map(); // servizio -> { geo, levels, at }
+  const loading = new Set();
   let failed = false;
-  const day = romeDate();
+  let day = romeDate();
+
+  function draw() {
+    const seen = new Set();
+    const features = [];
+    let latest = null;
+    for (const { geo, levels } of services.values()) {
+      features.push(...zoneFeatures(geo, levels, day, seen));
+      for (const v of levels.values()) if (v.time && (!latest || v.time > latest)) latest = v.time;
+    }
+    map.getSource(id)?.setData({ type: 'FeatureCollection', features });
+    onAge?.(latest);
+  }
 
   async function loadService(code) {
     const p = providerCode(code);
+    const forDay = day;
     const geo = await getJson(`${REGIONS_BASE}/micro-regions/${p}_micro-regions.geojson.json`);
-    const bull = (await getJsonFresh(bulletinUrl(day, p, ''))) ?? (await getJsonFresh(bulletinUrl(day, p)));
-    const levels = zoneLevels(bull);
-    for (const v of levels.values()) if (v.time && (!latest || v.time > latest)) latest = v.time;
-    feats.push(...zoneFeatures(geo, levels, day, seen));
-    map.getSource(id)?.setData({ type: 'FeatureCollection', features: feats });
-    onAge?.(latest);
+    const bull = (await getJsonFresh(bulletinUrl(forDay, p, ''))) ?? (await getJsonFresh(bulletinUrl(forDay, p)));
+    if (forDay !== day) return; // nel frattempo è cambiato giorno
+    services.set(code, { geo, levels: zoneLevels(bull), at: Date.now() });
+    draw();
   }
 
   function update() {
     if (!map.getLayer(`${id}-fill`) || map.getLayoutProperty(`${id}-fill`, 'visibility') !== 'visible' || map.getZoom() < MIN_ZOOM) return;
+    // Giorno nuovo: via i gradi di ieri, subito.
+    if (romeDate() !== day) { day = romeDate(); services.clear(); loading.clear(); draw(); }
     const b = map.getBounds();
     for (const code of servicesIn([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) {
-      if (done.has(code)) continue;
-      done.add(code);
+      const have = services.get(code);
+      const key = `${day}|${code}`;
+      if (loading.has(key) || (have && Date.now() - have.at < REFRESH_MS)) continue;
+      loading.add(key);
       loadService(code).catch(() => {
-        done.delete(code);
-        if (!failed) { failed = true; toast?.('Bollettino valanghe non raggiungibile ora.'); setTimeout(() => { failed = false; }, 60000); }
-      });
+        if (!failed && !have) { failed = true; toast?.('Bollettino valanghe non raggiungibile ora.'); setTimeout(() => { failed = false; }, 60000); }
+      }).finally(() => loading.delete(key));
     }
   }
   map.on('moveend', update);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+  setInterval(update, 5 * 60 * 1000);
   return { update };
 }

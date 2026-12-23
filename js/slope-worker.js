@@ -1,10 +1,10 @@
 // Lavora in sottofondo sulle tessere:
 // - 'slope': scarica il rilievo e lo trasforma in pendenze colorate;
 // - 'ch': scarica la tessera swisstopo e la ritaglia sul confine svizzero.
-import { heightsFromRgba, upsampleHeights, slopeFromHeights, terrainAt, lonLatToTile } from './slope.js';
+import { heightsFromRgba, upsampleHeights, slopeFromHeights, shrinkSlope, terrainAt, lonLatToTile } from './slope.js';
 import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
-import { findPath, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
+import { findPath, steepMeters, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
 import { classifyTile, ringInTile, RINGS } from './chmask.js';
 
 let emptyPng = null;
@@ -29,7 +29,8 @@ async function cfetch(url) {
   if (hit) return hit;
   const res = await fetch(url);
   if (res.ok) {
-    caches.open('traccia-tiles-v1').then((c) => c.put(url, res.clone())).catch(() => {});
+    const copy = res.clone(); // subito: dopo, il corpo è già stato letto
+    caches.open('traccia-tiles-v1').then((c) => c.put(url, copy)).catch(() => {});
     if (++putCount % 300 === 0) trimTileCache();
   }
   return res;
@@ -83,8 +84,14 @@ async function encodeTerrarium(h, size) {
 
 // Quote della tessera z/x/y: alta risoluzione se c'è, altrimenti zoom 12 ingrandito.
 // raw: la tessera originale (se esiste), per non ricodificarla.
-async function heightsFor(z, x, y) {
-  const buf = await demTile(z, x, y);
+// Se l'alta risoluzione c'è ma la rete non risponde si usa lo zoom 12, che smussa i pendii:
+// allora info.coarse = true, e l'app lo dice.
+async function heightsFor(z, x, y, info = {}) {
+  let buf = null;
+  try { buf = await demTile(z, x, y); } catch (err) {
+    if (z <= 12) throw err;
+    info.coarse = true;
+  }
   if (buf) return { raw: buf, ...(await heightsOf(buf)) };
   if (z <= 12) return null;
   const dz = z - 12;
@@ -95,31 +102,43 @@ async function heightsFor(z, x, y) {
   return { size: p.size, h: upsampleHeights(p.h, p.size, (x % 2 ** dz) * n, (y % 2 ** dz) * n, n, p.size) };
 }
 
-async function dem({ z, x, y }) {
+async function dem({ z, x, y }, info) {
   if (z <= 12) {
     const buf = await demTile(z, x, y);
     if (!buf) throw new Error('rilievo mancante');
     return buf;
   }
-  const t = await heightsFor(z, x, y);
+  const t = await heightsFor(z, x, y, info);
   if (!t) throw new Error('rilievo mancante');
   return t.raw ?? encodeTerrarium(t.h, t.size);
 }
 
 // Pendenze della tessera z/x/y: dal rilievo ad alta risoluzione se c'è, altrimenti
 // dalla tessera di zoom 12 che la contiene, ingrandita.
-async function slope({ z, x, y }) {
-  const t = await heightsFor(z, x, y);
-  if (!t) return empty();
-  const { h, size } = t;
+// A zoom 11-12 il rilievo è già mediato e nasconderebbe parte dei pendii ripidi: si calcola
+// un livello più in dettaglio e si tiene il valore più ripido.
+async function slope({ z, x, y }, info) {
+  let px = null, size = 512;
+  if (z <= 12) {
+    const kids = await Promise.all([0, 1, 2, 3].map((k) => heightsFor(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1), info)));
+    if (kids.every((t) => !t)) return empty();
+    size = kids.find(Boolean).size;
+    px = new Uint8ClampedArray(size * size * 4);
+    kids.forEach((t, k) => { if (t) shrinkSlope(slopeFromHeights(t.h, size, z + 1, y * 2 + (k >> 1)), size, px, k & 1, k >> 1); });
+  } else {
+    const t = await heightsFor(z, x, y, info);
+    if (!t) return empty();
+    size = t.size;
+    px = slopeFromHeights(t.h, size, z, y);
+  }
   const canvas = new OffscreenCanvas(size, size);
-  canvas.getContext('2d').putImageData(new ImageData(slopeFromHeights(h, size, z, y), size, size), 0, 0);
+  canvas.getContext('2d').putImageData(new ImageData(px, size, size), 0, 0);
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
 // Quota, pendenza e esposizione per una lista di punti [lon, lat, lon, lat, ...].
 // Ritorna Float32Array(3n) = [quota, pendenza, esposizione] per punto (NaN se manca il rilievo).
-async function sample({ z, pts }) {
+async function sample({ z, pts }, info) {
   const n = pts.length / 2;
   const out = new Float32Array(n * 3).fill(NaN);
   const groups = new Map();
@@ -132,7 +151,7 @@ async function sample({ z, pts }) {
   const list = [...groups.values()];
   for (let k = 0; k < list.length; k += 6) {
     await Promise.all(list.slice(k, k + 6).map(async (g) => {
-      const t = await heightsFor(z, g.tx, g.ty);
+      const t = await heightsFor(z, g.tx, g.ty, info);
       if (!t) return;
       for (const it of g.items) {
         const r = terrainAt(t.h, t.size, z, g.ty, it.fx * t.size, it.fy * t.size);
@@ -164,7 +183,8 @@ async function risk({ z, pts }) {
   return out.buffer;
 }
 
-// Percorso a minor sforzo da a a b ([lon, lat]), per il disegno assistito. Ritorna Float32Array [lon, lat, ...].
+// Percorso a minor sforzo da a a b ([lon, lat]), per il disegno assistito.
+// Ritorna Float32Array [metri su pendii oltre la soglia, lon, lat, lon, lat, ...].
 async function gridFor(a, b) {
   const spec = gridSpec(a, b);
   let z = 14, keys = [];
@@ -189,11 +209,13 @@ async function route({ a, b, maxDeg }) {
   const { spec, grid } = await gridFor(a, b);
   const path = findPath(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
   if (!path) throw new Error('nessun percorso');
+  const over = steepMeters(grid, path, maxDeg);
   const ll = path.map(([c, r]) => cellToLonLat(spec, c, r));
   const simple = simplify(ll, (spec.cellX * 0.8) / 111320);
   simple[0] = a; simple[simple.length - 1] = b;
-  const out = new Float32Array(simple.length * 2);
-  simple.forEach((p, i) => { out[i * 2] = p[0]; out[i * 2 + 1] = p[1]; });
+  const out = new Float32Array(1 + simple.length * 2);
+  out[0] = over;
+  simple.forEach((p, i) => { out[1 + i * 2] = p[0]; out[2 + i * 2] = p[1]; });
   return out.buffer;
 }
 
@@ -296,9 +318,10 @@ async function chTile({ url, z, x, y, ring }) {
 
 self.onmessage = async (e) => {
   const { id, job } = e.data;
+  const info = { coarse: false };
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job) : job.type === 'sample' ? await sample(job) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : await slope(job);
-    self.postMessage({ id, data }, [data]);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job, info) : job.type === 'sample' ? await sample(job, info) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : await slope(job, info);
+    self.postMessage({ id, data, coarse: info.coarse }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
   }

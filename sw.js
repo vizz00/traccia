@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v58';
+const VERSION = 'v60';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -55,8 +55,8 @@ const TILE_HOSTS = [
   'tiles.openfreemap.org',
   'server.arcgisonline.com',
   's3.amazonaws.com',
-  'sh.dataspace.copernicus.eu',
 ];
+const SNOW_HOST = 'sh.dataspace.copernicus.eu';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const NET_WAIT_MS = 3000;
 
@@ -101,6 +101,29 @@ async function tile(request) {
   return res;
 }
 
+// Neve dal satellite: la stessa tessera si completa nei giorni dopo, quindi vale la copia di oggi;
+// quelle dei giorni prima servono solo senza rete.
+async function snowTile(request) {
+  if (request.cache === 'no-store') return fetch(request);
+  const name = `traccia-snow-${new Date().toISOString().slice(0, 10)}`;
+  const cache = await caches.open(name);
+  const hit = await cache.match(request, { ignoreVary: true });
+  if (hit) return hit;
+  try {
+    const res = await fetch(request);
+    if (res.ok) {
+      cache.put(request, res.clone());
+      const old = (await caches.keys()).filter((k) => k.startsWith('traccia-snow-')).sort().slice(0, -3);
+      for (const k of old) caches.delete(k);
+    }
+    return res;
+  } catch (err) {
+    const saved = await caches.match(request, { ignoreVary: true });
+    if (saved) return saved;
+    throw err;
+  }
+}
+
 async function font(request) {
   const cache = await caches.open(FONT_CACHE);
   const hit = await cache.match(request);
@@ -131,7 +154,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return; // rilievo PMTiles: pezzi di file, non si salvano qui
   const url = new URL(req.url);
-  if (TILE_HOSTS.includes(url.hostname)) event.respondWith(tile(req));
+  if (url.hostname === SNOW_HOST) event.respondWith(snowTile(req));
+  else if (TILE_HOSTS.includes(url.hostname)) event.respondWith(tile(req));
   else if (FONT_HOSTS.includes(url.hostname)) event.respondWith(font(req));
   else if (url.origin === self.location.origin) event.respondWith(shell(req));
 });

@@ -59,3 +59,8 @@ test('neve bagnata: resta solo il magenta, l\'ombra radar leggera', () => {
   assert.ok(o[11] > 0 && o[11] < 100);
   assert.equal(o[15], 0);
 });
+
+import { seenShare, snowSummary as sumS } from '../js/snow.js';
+test('quasi tutto nuvole: la parte vista è piccola', () => {
+  assert.equal(seenShare(sumS([0, ...Array(100).fill(-1)], Array.from({ length: 101 }, (_, i) => i * 100), Array(101).fill(2000))), 0.01);
+});

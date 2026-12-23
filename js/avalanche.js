@@ -29,8 +29,13 @@ export const PROBLEMS = {
   gliding_snow: 'Valanghe di slittamento',
   cornices: 'Cornici',
   no_distinct_problem: 'Nessun problema evidente',
+  no_distinct_avalanche_problem: 'Nessun problema evidente', // stesso significato, nome usato da SLF
   favourable_situation: 'Situazione favorevole',
 };
+
+// Voci che non sono un problema: non si applicano ai pendii della traccia.
+const NOT_A_PROBLEM = new Set(['no_distinct_problem', 'no_distinct_avalanche_problem', 'favourable_situation']);
+export const isProblem = (p) => !NOT_A_PROBLEM.has(p.type);
 
 const PERIODS = { all_day: 'Tutto il giorno', earlier: 'Mattino', later: 'Pomeriggio' };
 const ASPECT_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -179,6 +184,8 @@ export function summarizeBulletin(json, zoneId) {
         }
       : null,
     zones: (b.regions || []).map((r) => (/^IT-\d+-[A-Z]{2}-\d+$/.test(r.name) ? '' : zoneLabel(r.name))).filter(Boolean).sort((x, y) => x.localeCompare(y, 'it')),
+    // Météo-France non pubblica i problemi in questo formato: è diverso da "nessun problema".
+    problemsPublished: (json.bulletins || []).some((x) => x.avalancheProblems?.length),
     problems: (b.avalancheProblems || []).map((p) => ({
       size: SIZE[p.avalancheSize] || null,
       sizeN: p.avalancheSize || null,
@@ -352,6 +359,11 @@ export async function getJsonFresh(url) {
   return r.json();
 }
 
+// Frase da mostrare quando l'elenco dei problemi è vuoto.
+export const noProblemsText = (bulletin) => (bulletin.problemsPublished === false
+  ? 'Questo servizio non fornisce qui i problemi valanghivi: leggili nel bollettino completo.'
+  : 'Nessun problema valanghivo segnalato.');
+
 // ---------- il bollettino applicato alla traccia ----------
 
 export const DANGER_COLORS = { 1: ['#ccff66', '#10200f'], 2: ['#ffff00', '#10200f'], 3: ['#ff9900', '#10200f'], 4: ['#ff0000', '#fff'], 5: ['#1a1a1a', '#fff'] };
@@ -380,7 +392,7 @@ export function dangerAt(bulletin, m) {
 // ele/slope/aspect: array paralleli (aspect in gradi, 0 = nord). Ritorna { grade[], problems[][] (indici) }.
 export function applyToTrack(bulletin, ele, slope, aspect, minSlope = 30) {
   const grade = ele.map((m) => dangerAt(bulletin, m));
-  const probs = (bulletin?.problems || []).filter((p) => p.type !== 'no_distinct_problem' && p.type !== 'favourable_situation');
+  const probs = (bulletin?.problems || []).filter(isProblem);
   const hit = ele.map((m, i) => {
     const out = [];
     if (!(slope[i] >= minSlope) || !Number.isFinite(aspect[i])) return out;
