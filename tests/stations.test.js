@@ -87,3 +87,13 @@ test('storico orario MeteoSvizzera: coda tagliata, ultimi 30 giorni', async () =
   const get = async () => ({ ok: true, json: async () => ({ source: 'x', points: [[1, 2, 3]] }) });
   assert.match((await loadHistory({ src: 'rete', abbr: 'vda-1040' }, get)).source, /VdA/);
 });
+
+import { historyHtml, shownDays } from '../js/station-chart.js';
+test('Arpa Piemonte: fonte, 7 giorni e precipitazioni', () => {
+  assert.equal(sourceOf('arpa-001019900'), 'Arpa Piemonte (CC BY 4.0)');
+  assert.equal(shownDays({ maxDays: 7 }, 30), 7);
+  const now = Date.now() / 1000;
+  const h = historyHtml({ maxDays: 7, source: 'x', points: [[now - 3600, -2, 30, 1.2]] }, 30, now);
+  assert.match(h, /Precipitazioni/);
+  assert.match(h, /ultima settimana/);
+});

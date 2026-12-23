@@ -1,5 +1,5 @@
-// Grafici di una stazione: temperatura e neve al suolo su 24 ore, 3, 7 o 30 giorni (come in Polvere).
-// Dati orari [secondi, temperatura, neve al suolo]; dove mancano letture la linea si interrompe.
+// Grafici di una stazione: temperatura, neve al suolo e precipitazioni su 24 ore, 3, 7 o 30 giorni (come in Polvere).
+// Dati orari [secondi, temperatura, neve al suolo, precipitazione mm (solo alcune stazioni)]; dove mancano letture la linea si interrompe.
 
 export const RANGES = [[1, '24 h'], [3, '3 g'], [7, '7 g'], [30, '30 g']];
 const W = 360, H = 112, L = 30, R = 6, T = 6, B = 4;
@@ -74,6 +74,20 @@ function chart(points, i, kind, from, to, uid) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kind === 'temp' ? 'Temperatura' : 'Neve al suolo'}">${g}${body}<line class="sh-cursor" data-cursor x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/></svg>`;
 }
 
+// Precipitazione ora per ora, a colonnine.
+function bars(points, from, to) {
+  const { hi, step } = scale(points.map((p) => p[3]).filter((v) => v != null), { floor: 0, minSpan: 4 });
+  const y = (v) => T + (1 - v / hi) * (H - T - B);
+  let g = '';
+  for (let v = 0; v <= hi + 0.001; v += step) g += `<line class="sh-grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  for (const m of midnights(from, to)) g += `<line class="sh-grid" x1="${xOf(m, from, to)}" x2="${xOf(m, from, to)}" y1="${T}" y2="${H - B}"/>`;
+  const w = Math.max(1, (3600 / (to - from)) * (W - L - R) * 0.8);
+  const body = points.filter((p) => p[3] > 0)
+    .map((p) => `<rect class="sh-bar" x="${Math.max(L, xOf(p[0], from, to) - w / 2).toFixed(1)}" y="${y(p[3]).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(p[3])).toFixed(1)}"/>`)
+    .join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Precipitazioni">${g}${body}<line class="sh-cursor" data-cursor x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/></svg>`;
+}
+
 // Etichette dei giorni sotto i grafici.
 function dayLabels(from, to, days) {
   const every = days > 7 ? 5 : 1;
@@ -99,15 +113,22 @@ const last = (points, i) => [...points].reverse().find((p) => p[i] != null) || n
 export const fmtT = (v) => `${v.toFixed(1).replace('.', ',')}°`;
 
 // Il riquadro completo. `h`: risposta di loadHistory; `days`: intervallo scelto.
-export function historyHtml(h, days, nowSec = Date.now() / 1000) {
+export function shownDays(h, days) {
   const max = h.maxDays || 30;
-  if (h.maxDays && days > 3) days = 3; // periodo scelto su un'altra stazione, qui non c'è
+  return days > max ? (max >= 7 ? 7 : 3) : days; // periodo scelto su un'altra stazione, qui non c'è
+}
+
+export function historyHtml(h, chosen, nowSec = Date.now() / 1000) {
+  const max = h.maxDays || 30;
+  const days = shownDays(h, chosen);
   const points = inRange(h.points, days, nowSec);
   const chips = `<div class="sh-ranges" role="group" aria-label="Periodo">${RANGES.map(([d, label]) => {
     const off = d > 1 && d > max && !(d === 3 && max >= 2);
     return `<button type="button" data-sh-days="${d}" aria-pressed="${d === days}"${off ? ' disabled' : ''}>${label}</button>`;
   }).join('')}</div>`;
-  const note = h.maxDays ? `<p class="sh-note">Questa stazione pubblica solo le ultime 48 ore.</p>` : '';
+  const note = h.maxDays ? `<p class="sh-note">Questa stazione pubblica solo ${max < 7 ? 'le ultime 48 ore' : "l'ultima settimana"}.</p>` : '';
+  const rain = points.some((p) => p[3] != null);
+  const rainNote = rain && days > 3 ? '<p class="sh-note">Precipitazioni disponibili solo per gli ultimi 3 giorni.</p>' : '';
   if (!points.length) return `${chips}<p class="muted sh-none">Nessuna lettura in questo periodo.</p>${note}`;
   const from = nowSec - days * 86400, to = nowSec;
   const head = (name, i, fmt) => {
@@ -118,9 +139,10 @@ export function historyHtml(h, days, nowSec = Date.now() / 1000) {
     <div class="sh-plot" data-sh-plot data-from="${from}" data-to="${to}">
       ${head('Temperatura', 1, fmtT)}${chart(points, 1, 'temp', from, to, 'sh-t')}
       ${head('Neve al suolo', 2, (v) => `${v} cm`)}${chart(points, 2, 'snow', from, to, 'sh-s')}
+      ${rain ? head('Precipitazioni', 3, (v) => `${String(v).replace('.', ',')} mm`) + bars(points, from, to) : ''}
       ${dayLabels(from, to, days)}
     </div>
-    ${note}`;
+    ${rainNote}${note}`;
 }
 
 // Dito o mouse sul grafico: mostra le letture di quell'ora. `frac` = posizione 0..1 sulla larghezza.
