@@ -226,10 +226,16 @@ setTimeout(closeAttrib, 600);
   const obs = new MutationObserver((muts) => {
     for (const m of muts) {
       const t = m.target;
+      if (t.id === 'gpx-sheet') document.getElementById('btn-gpx').setAttribute('aria-expanded', String(!t.hidden));
       if (t.hidden) continue;
       for (const o of els) {
         if (o === t || o.hidden) continue;
-        if (o.id === 'layers-panel') { cardUnder = null; openPanel(false); }
+        if (o.id === 'layers-panel') {
+          // la scheda del punto sotto ai livelli non torna: via anche il suo segnaposto
+          if (cardUnder?.id === 'point-card' && t !== cardUnder) document.getElementById('point-close')?.click();
+          cardUnder = null;
+          openPanel(false);
+        }
         else if (o.id === 'point-card' && t.id !== 'layers-panel') document.getElementById('point-close')?.click();
         else o.hidden = true;
       }
@@ -391,6 +397,19 @@ function openPanel(open) {
   if (!open && cardUnder) { cardUnder.hidden = false; cardUnder = null; }
   document.getElementById('btn-layers').setAttribute('aria-expanded', String(open));
 }
+// Il fumetto di una stazione sta sulla mappa, sotto le schede: su telefono la scheda aperta si toglie finché c'è il fumetto.
+// Ritorna la funzione che la rimette, se nel frattempo non si è aperto altro.
+function coverCard() {
+  if (!panel.hidden) openPanel(false);
+  if (window.innerWidth >= 1000) return () => {};
+  const el = ['gita-card', 'point-card'].map((id) => document.getElementById(id)).find((c) => !c.hidden);
+  if (!el) return () => {};
+  el.hidden = true;
+  return () => setTimeout(() => {
+    const other = ['layers-panel', 'gpx-sheet', 'gita-card', 'point-card'].some((id) => !document.getElementById(id).hidden);
+    if (!other && !document.body.classList.contains('drawing')) { if (el.firstElementChild.childElementCount) el.hidden = false; } else if (el.id === 'point-card' && el.hidden) document.getElementById('point-close')?.click();
+  });
+}
 document.getElementById('btn-layers').addEventListener('click', () => openPanel(panel.hidden));
 document.getElementById('panel-close').addEventListener('click', () => openPanel(false));
 // Dopo gli altri ascoltatori del tocco: così point.js vede il foglio ancora aperto e quel tocco serve solo a chiuderlo.
@@ -402,7 +421,7 @@ renderPanel();
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => setAge('avalanche', t ? `Bollettino pubblicato il ${shortDate(t)}` : '') });
 map.once('style.load', () => avalMap.update());
 initSearch({ map, maplibregl, toast });
-const stationsLayer = initStations({ map, maplibregl, toast, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
+const stationsLayer = initStations({ map, maplibregl, toast, coverCard, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
 map.once('style.load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
 
 // ---------- Posizione ----------

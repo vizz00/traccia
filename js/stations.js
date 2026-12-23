@@ -212,7 +212,7 @@ export function popupHtml(p, d) {
 
 const REFRESH_MS = 10 * 60 * 1000;
 
-export function initStations({ map, maplibregl, id = 'stations', onAge, toast }) {
+export function initStations({ map, maplibregl, id = 'stations', onAge, toast, coverCard }) {
   let loadedAt = 0, triedAt = 0;
   let loading = false;
   const pages = ['', '?p=2', '?p=3', '?p=4', '?p=5', '?p=6'];
@@ -261,7 +261,7 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
   const state = { days: 3 };
   map.on('click', `${id}-dot`, async (e) => {
     const p = e.features?.[0]?.properties;
-    if (!p) return;
+    if (!p || document.body.classList.contains('drawing')) return; // in disegno il tocco aggiunge un punto
     const at = e.features[0].geometry.coordinates;
     const root = document.createElement('div');
     root.innerHTML = '<div></div><div class="st-history"><p class="sh-none">Carico lo storico…</p></div>';
@@ -269,7 +269,9 @@ export function initStations({ map, maplibregl, id = 'stations', onAge, toast })
     now.innerHTML = p.src === 'rete' ? popupHtml(p, fromProps(p)) : popupHtml(p, null).replace('Misure non disponibili ora.', 'Carico…');
     // La stazione va in basso: sopra resta posto per i grafici.
     map.easeTo({ center: at, offset: [0, map.getContainer().clientHeight * 0.38] });
-    new maplibregl.Popup({ closeButton: true, anchor: 'bottom', maxWidth: 'min(360px, calc(100vw - 20px))', className: 'st-popup' }).setLngLat(at).setDOMContent(root).addTo(map);
+    const uncover = coverCard?.();
+    const popup = new maplibregl.Popup({ closeButton: true, anchor: 'bottom', maxWidth: 'min(360px, calc(100vw - 20px))', className: 'st-popup' }).setLngLat(at).setDOMContent(root).addTo(map);
+    if (uncover) popup.on('close', uncover);
     if (p.src !== 'rete') {
       text(nowUrl(p.abbr)).then(parseNow).catch(() => null).then((d) => { now.innerHTML = popupHtml(p, d); });
     }

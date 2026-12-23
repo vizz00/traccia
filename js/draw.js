@@ -47,7 +47,7 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     const over = steep.reduce((a, s) => a + s.over, 0);
     const pending = segs.some((s) => s.state === 'pending');
     info.textContent = wp.length < 2 ? (assisted ? 'Tocca la mappa: il tracciato segue il terreno' : 'Tocca la mappa per aggiungere i punti')
-      : `${wp.length} punti · ${km.toFixed(km < 10 ? 2 : 1).replace('.', ',')} km${pending ? ' · calcolo…' : over ? ` · ${Math.round(over / 10) * 10} m su pendii oltre ${Math.min(...steep.map((s) => s.maxDeg))}°` : ''}`;
+      : `${wp.length} punti · ${km.toFixed(km < 10 ? 2 : 1).replace('.', ',')} km${pending ? ' · calcolo…' : over ? ` · ${Math.round(over / 10) * 10} m su pendii oltre ${Math.min(...steep.map((s) => s.maxDeg))}°` : ''}${segs.some((s) => s.coarse) ? ' · rete debole: rilievo poco preciso, i pendii possono essere più ripidi' : ''}`;
     $('draw-done').disabled = wp.length < 2 || pending;
     $('draw-undo').disabled = wp.length === 0;
     $('draw-loop').disabled = wp.length < 3;
@@ -63,7 +63,7 @@ export function initDraw({ map, toast, openGpx, runJob }) {
     segs[i] = seg;
     if (!assisted) return;
     try {
-      const { data } = await runJob({ type: 'route', a, b, maxDeg });
+      const { data, coarse } = await runJob({ type: 'route', a, b, maxDeg });
       if (segs[i] !== seg) return; // nel frattempo cambiato
       const f = new Float32Array(data);
       const coords = [];
@@ -72,6 +72,7 @@ export function initDraw({ map, toast, openGpx, runJob }) {
       seg.state = 'route';
       seg.over = f[0];
       seg.maxDeg = maxDeg;
+      seg.coarse = coarse;
     } catch {
       if (segs[i] !== seg) return;
       seg.state = 'straight';
