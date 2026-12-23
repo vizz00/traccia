@@ -1,7 +1,7 @@
 // Lavora in sottofondo sulle tessere:
 // - 'slope': scarica il rilievo e lo trasforma in pendenze colorate;
 // - 'ch': scarica la tessera swisstopo e la ritaglia sul confine svizzero.
-import { heightsFromRgba, upsampleHeights, slopeFromHeights, shrinkSlope, terrainAt, lonLatToTile } from './slope.js';
+import { heightsFromRgba, upsampleHeights, slopeFromHeights, smoothHeights, shrinkSlope, terrainAt, lonLatToTile } from './slope.js';
 import { riskAt, makeHeightAt, RISK_STRIDE } from './risk.js';
 import { demTile } from './dem.js';
 import { findPath, steepMeters, simplify, gridSpec, cellToLonLat, lonLatToCell } from './route.js';
@@ -82,24 +82,29 @@ async function encodeTerrarium(h, size) {
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
-// Quote della tessera z/x/y: alta risoluzione se c'è, altrimenti zoom 12 ingrandito.
+// Quote della tessera z/x/y: alta risoluzione se c'è, altrimenti il livello migliore sotto, ingrandito
+// (a zoom 15 di solito lo zoom 14; dove non c'è LiDAR lo zoom 12, che copre tutto il mondo).
 // raw: la tessera originale (se esiste), per non ricodificarla.
-// Se l'alta risoluzione c'è ma la rete non risponde si usa lo zoom 12, che smussa i pendii:
-// allora info.coarse = true, e l'app lo dice.
+// Se l'alta risoluzione c'è ma la rete non risponde e resta solo un rilievo che smussa i pendii
+// (sotto lo zoom 14, ~3 m): allora info.coarse = true, e l'app lo dice.
+const FINE_Z = 14;
 async function heightsFor(z, x, y, info = {}) {
-  let buf = null;
-  try { buf = await demTile(z, x, y); } catch (err) {
-    if (z <= 12) throw err;
-    info.coarse = true;
+  let failed = false;
+  for (let lz = z; lz >= Math.min(z, 12); lz--) {
+    const dz = z - lz;
+    let buf = null;
+    try { buf = await demTile(lz, x >> dz, y >> dz); } catch (err) {
+      if (lz <= 12) throw err;
+      failed = true;
+    }
+    if (!buf) continue;
+    if (failed && lz < Math.min(z, FINE_Z)) info.coarse = true;
+    const t = await heightsOf(buf);
+    if (!dz) return { raw: buf, ...t };
+    const n = t.size / 2 ** dz;
+    return { size: t.size, h: upsampleHeights(t.h, t.size, (x % 2 ** dz) * n, (y % 2 ** dz) * n, n, t.size) };
   }
-  if (buf) return { raw: buf, ...(await heightsOf(buf)) };
-  if (z <= 12) return null;
-  const dz = z - 12;
-  const pbuf = await demTile(12, x >> dz, y >> dz);
-  if (!pbuf) return null;
-  const p = await heightsOf(pbuf);
-  const n = p.size / 2 ** dz;
-  return { size: p.size, h: upsampleHeights(p.h, p.size, (x % 2 ** dz) * n, (y % 2 ** dz) * n, n, p.size) };
+  return null;
 }
 
 async function dem({ z, x, y }, info) {
@@ -113,10 +118,11 @@ async function dem({ z, x, y }, info) {
   return t.raw ?? encodeTerrarium(t.h, t.size);
 }
 
-// Pendenze della tessera z/x/y: dal rilievo ad alta risoluzione se c'è, altrimenti
-// dalla tessera di zoom 12 che la contiene, ingrandita.
+// Pendenze della tessera z/x/y: dal rilievo migliore che c'è (vedi heightsFor).
+// A zoom 15 (~1,6 m) si sfoca appena, circa 2 m, per togliere sassi e rumore.
 // A zoom 11-12 il rilievo è già mediato e nasconderebbe parte dei pendii ripidi: si calcola
 // un livello più in dettaglio e si tiene il valore più ripido.
+const SMOOTH_15 = 1.2; // pixel
 async function slope({ z, x, y }, info) {
   let px = null, size = 512;
   if (z <= 12) {
@@ -129,7 +135,7 @@ async function slope({ z, x, y }, info) {
     const t = await heightsFor(z, x, y, info);
     if (!t) return empty();
     size = t.size;
-    px = slopeFromHeights(t.h, size, z, y);
+    px = slopeFromHeights(z > FINE_Z && t.raw ? smoothHeights(t.h, size, SMOOTH_15) : t.h, size, z, y);
   }
   const canvas = new OffscreenCanvas(size, size);
   canvas.getContext('2d').putImageData(new ImageData(px, size, size), 0, 0);

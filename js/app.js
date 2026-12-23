@@ -75,7 +75,7 @@ function coarseSlope() {
 }
 window.addEventListener('online', () => { coarseTries = 0; map.getSource('slope')?.setTiles(['slope://{z}/{x}/{y}']); });
 // Rilievo Mapterhorn per 3D e ombreggiatura
-// (fino a zoom 12 tutto il mondo; 13-14 LiDAR dove c'è, altrimenti zoom 12 ingrandito)
+// (fino a zoom 12 tutto il mondo; 13-14 LiDAR dove c'è, altrimenti il livello sotto ingrandito)
 maplibregl.addProtocol('dem', (params) => {
   const [z, x, y] = params.url.replace('dem://', '').split('/').map(Number);
   return runJob({ type: 'dem', z, x, y });
@@ -115,7 +115,7 @@ function buildStyle() {
     osm: OSM_SOURCE,
     dem: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 14, attribution: DEM_ATTRIBUTION },
     'dem-hs': { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], encoding: 'terrarium', tileSize: DEM_TILE, maxzoom: 14 },
-    slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: DEM_TILE, minzoom: 11, maxzoom: 14 },
+    slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: DEM_TILE, minzoom: 11, maxzoom: 15 },
     contours: {
       type: 'vector',
       tiles: [demSource.contourProtocolUrl({ thresholds: CONTOUR_THRESHOLDS, contourLayer: 'contours', elevationKey: 'ele', levelKey: 'level' })],
