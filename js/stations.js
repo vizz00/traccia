@@ -203,7 +203,7 @@ export function popupHtml(p, d) {
   if (!d) return `${head}<p>Misure non disponibili ora.</p>`;
   const rows = [];
   if (isOld(d.time)) rows.push(d.time ? '<b class="st-old">Stazione ferma: valori vecchi</b>' : '<b class="st-old">Data della misura sconosciuta</b>');
-  if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1)} °C</b>`);
+  if (d.temp != null) rows.push(`Temperatura <b>${d.temp.toFixed(1).replace('.', ',')} °C</b>`);
   rows.push(d.snow != null ? `Neve al suolo <b>${Math.round(d.snow)} cm</b>` : 'Neve al suolo: non misurata qui');
   if (d.s24 != null) rows.push(`Neve nelle ultime 24 h <b>${Math.round(d.s24)} cm</b>`);
   if (d.wind != null) rows.push(`Vento <b>${Math.round(d.wind)} km/h</b>${d.dir != null ? ` da ${compass(d.dir)}` : ''}${d.gust != null ? `, raffiche ${Math.round(d.gust)}` : ''}`);

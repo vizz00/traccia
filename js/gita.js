@@ -6,8 +6,8 @@ import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, seenSha
 import { RISK_STRIDE } from './risk.js';
 import { classifyHazards } from './hazards.js';
 import { windFor, windLoaded, TRANSPORT_KMH } from './wind.js';
-import { weatherFor, weatherBody, weatherSummaryText } from './weather.js';
-import { bulletinForPoint, applyToTrack, noProblemsText, romeDate, zoneLabel, DANGER_COLORS } from './avalanche.js';
+import { weatherFor, weatherBody } from './weather.js';
+import { bulletinForPoint, applyToTrack, noProblemsText, romeDate, dayText, zoneLabel, DANGER_COLORS } from './avalanche.js';
 
 const STORE = 'traccia-gpx';
 const WARN = '#0b2a9c';
@@ -46,6 +46,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       ${key === 'meteo' || key === 'warn' ? '' : `<button type="button" class="sw" role="switch" data-sec-on="${key}" aria-checked="${st.on}" aria-label="Mostra su mappa e profilo: ${esc(title)}"><u></u></button>`}
     </div>${st.open ? `<div class="sec-body">${body}</div>` : ''}</div>`;
   }
+  let tab = 'av'; // scheda aperta: 'av' (bollettino e stime), 'wx' (meteo e neve), 'sl' (pendenze)
+  const TABS = [['av', 'Valanghe'], ['wx', 'Meteo e neve'], ['sl', 'Pendenze']];
   let cursor = null; // indice del campione evidenziato
   let cursorMarker = null, startMarker = null, endMarker = null;
 
@@ -118,6 +120,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       terrain: 'loading',
     };
     cursor = null;
+    tab = 'av';
     drawOnMap();
     render();
     card.hidden = false;
@@ -239,8 +242,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const m = G.meteo;
     if (!m) return '';
     const body = m.status === 'loading' ? '<p class="gita-sub">Scarico il meteo…</p>' : m.status === 'error' ? '<p class="gita-sub">Meteo non raggiungibile ora.</p>' : weatherBody(m, m.ele, { lat: m.lat, lon: m.lon, ele: m.ele, name: G.name });
-    const sum = m.status === 'ok' ? weatherSummaryText(m) : m.status === 'loading' ? '…' : 'non disponibile';
-    return section('meteo', `Meteo a ${Math.round(m.ele)} m`, 'av-meteo', body, sum);
+    return `<h3>Meteo a ${Math.round(m.ele)} m</h3>${body}`;
   }
   // ---------- Neve dal satellite lungo la traccia ----------
   async function loadSnow(mine) {
@@ -414,13 +416,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         <div><b>${fmtKm(G.total)}</b><span>distanza</span></div>
         <div><b>${st.hasEle ? '+' + fmtM(st.up) : '–'}</b><span>salita</span></div>
         <div><b>${st.hasEle ? (st.down >= 1 ? '−' : '') + fmtM(Math.abs(st.down)) : '–'}</b><span>discesa</span></div>
-        <div><b>${st.hasEle ? fmtH(st.hours) : '–'}</b><span>tempo stimato</span></div>
+        <div><b>${st.hasEle ? fmtH(st.hours) : '–'}</b><span>tempo circa</span></div>
       </div>
       <p class="gita-sub">${st.hasEle ? `Quota ${fmtM(st.min)} – ${fmtM(st.max)}${G.eleFromDem ? ' (dal rilievo, il GPX non ha quote)' : ''}` : 'Il GPX non ha quote e il rilievo non è disponibile.'}${G.recorded ? ` · registrato: ${fmtH(G.recorded)}` : ''}</p>
       <div class="gita-profile" id="gita-profile"><svg id="gita-svg" role="img" aria-label="Profilo altimetrico colorato per pendenza"></svg><div class="gita-readout" id="gita-readout">Scorri sul profilo per vedere quota e pendenza</div></div>`;
-    if (loading) html += '<p class="gita-sub">Calcolo le pendenze dal rilievo…</p>' + officialHtml();
-    else if (G.terrain === 'none') html += '<p class="gita-sub">Pendenze non disponibili (rilievo non raggiungibile o fuori copertura). Riprova con la rete.</p>' + officialHtml();
-    else html += analysisHtml();
+    if (loading) html += '<p class="gita-sub">Calcolo le pendenze dal rilievo…</p>';
+    else if (G.terrain === 'none') html += '<p class="gita-sub">Pendenze non disponibili (rilievo non raggiungibile o fuori copertura). Riprova con la rete.</p>';
+    // Sopra le schede: vale per il profilo, le stime e le pendenze.
+    else if (G.coarse) html += '<p class="gita-sub"><b>Rilievo poco preciso:</b> la rete non ha risposto e le pendenze possono essere sottostimate.</p>';
+    html += tabsHtml();
     body.innerHTML = html;
     $('gita-close').addEventListener('click', clearGita);
     const fold = $('gita-fold');
@@ -433,9 +437,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     updateReadout();
   }
 
-  // Quello che non dipende dal rilievo.
-  const officialHtml = () => `${bulletinHtml()}${meteoHtml()}${snowHtml()}`;
-  function analysisHtml() {
+  // Bollettino, meteo e neve non dipendono dal rilievo: si vedono anche mentre si carica o se manca.
+  function tabsHtml() {
+    const ok = G.terrain === 'ok';
+    const need = (what) => `<p class="gita-sub">${G.terrain === 'loading' ? 'Aspetto il rilievo…' : what}</p>`;
+    return `
+      <div class="chips gita-tabs" role="group" aria-label="Sezioni della gita">${TABS.map(([k, t]) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>
+      ${tab === 'av' ? bulletinHtml() + (ok ? estimates() : '') : tab === 'wx' ? (meteoHtml() || need('Senza le quote niente meteo.')) + snowHtml() : ok ? slopesHtml() : need('Senza il rilievo niente pendenze.')}`;
+  }
+  function slopesHtml() {
     const km = kmPerBand(G.slope, G.d);
     const lim = limits();
     const secs = sections(G.slope, G.d, G.ele, lim);
@@ -443,12 +453,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const binsMax = Math.max(...bins);
     const steep = km.slice(3).reduce((a, b) => a + b, 0);
     return `
-      ${bulletinHtml()}
-      ${meteoHtml()}
-      ${snowHtml()}
-      ${estimates()}
-      <h3>Analisi</h3>
-      ${G.coarse ? '<p class="gita-sub"><b>Rilievo poco preciso:</b> la rete non ha risposto e le pendenze possono essere sottostimate.</p>' : ''}
+      <h3>Pendenza del terreno</h3>
       <div class="gita-grid">
         ${BANDS.slice(3).map((b, i) => `<div class="gita-km"><i style="background:${b.color}"></i><span>${b.label}</span><b>${km[i + 3].toFixed(2).replace('.', ',')} km</b></div>`).join('')}
       </div>
@@ -551,8 +556,8 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const dayBtns = `<div class="chips" role="group" aria-label="Giorno">${[0, 1].map((n) => `<button type="button" class="chip" data-day="${n}" aria-pressed="${n === avDay}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
     let h = '';
     if (!a || a.status === 'loading') return h + '<p class="gita-sub">Cerco il bollettino della zona…</p>' + dayBtns;
-    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui: scegli tu il grado.</p>';
-    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora. Scegli tu il grado.</p>${dayBtns}`;
+    if (a.status === 'none') return h + '<p class="gita-sub">Nessun bollettino EAWS qui: scegli tu il grado nella scheda Pendenze.</p>';
+    if (a.status === 'error') return h + `<p class="gita-sub">Bollettino non raggiungibile ora. Scegli tu il grado nella scheda Pendenze.</p>${dayBtns}`;
     if (a.status === 'empty') return h + `<p class="gita-sub">Bollettino di ${esc(a.zone?.name ? a.zone.name : a.zone.id)} non ancora pubblicato per ${avDay ? 'domani' : 'oggi'}.</p>${dayBtns}`;
     const b = a.bulletin;
     const zoneName = b.zoneName || a.zone.name || a.zone.id;
@@ -562,7 +567,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       ${p.rows.map((r) => `<div class="av-row">${badge(r)}<span><b>${esc(r.label)}</b> ${esc(r.where)}</span></div>`).join('')}`).join('');
     const probs = G.avc?.problems || [];
     h += `${dayBtns}
-      <p class="gita-sub"><b>${esc(zoneLabel(zoneName))}</b> · ${esc(a.day)}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>
+      <p class="gita-sub"><b>${esc(zoneLabel(zoneName))}</b> · ${esc(dayText(a.day))}${a.stale ? ' · copia salvata, non aggiornata' : ''}</p>
       ${rows}
       ${b.headline[0] ? `<p class="gita-sub">${esc(b.headline[0])}</p>` : ''}
       ${probs.length ? `<h4>Problemi valanghivi</h4><ul class="av-probs">${probs.map((p) => `<li><b>${esc(p.label)}</b>${p.period ? ` (${esc(p.period)})` : ''} <span>${esc(p.where)}${p.aspects ? ' · ' + esc(p.aspects) : ''}${p.size ? ' · valanghe ' + esc(p.size) : ''}</span></li>`).join('')}</ul>` : `<p class="gita-sub">${noProblemsText(b)}</p>`}`;
@@ -580,6 +585,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   }
 
   function bindAnalysis() {
+    body.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); const t = body.querySelector('.gita-tabs'); if (card.scrollTop > t.offsetTop - 64) card.scrollTop = t.offsetTop - 64; }));
     body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitMode = b.dataset.grade === 'auto' ? 'auto' : +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
     body.querySelectorAll('[data-sec-toggle]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secToggle; SEC[k].open = !SEC[k].open; saveSec(); const y = body.scrollTop; render(); body.scrollTop = y; }));
     body.querySelectorAll('[data-sec-on]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secOn; SEC[k].on = !SEC[k].on; saveSec(); const y = body.scrollTop; drawOnMap(); render(); body.scrollTop = y; }));
@@ -624,6 +630,10 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     }
     let warnBars = '';
     if (G.avc) {
+      // Filo bianco sopra la striscia: il blu scuro da solo non si stacca dal fondo verde.
+      for (let i = 0; i < G.s.length - 1; i++) {
+        if (G.avc.hit[i].length) warnBars += `<rect x="${(x(G.d[i]) - 1).toFixed(1)}" y="${base - 6.5}" width="${(x(G.d[i + 1]) - x(G.d[i]) + 2).toFixed(1)}" height="6.5" fill="#fff"/>`;
+      }
       for (let i = 0; i < G.s.length - 1; i++) {
         if (G.avc.hit[i].length) warnBars += `<rect x="${x(G.d[i]).toFixed(1)}" y="${base - 5}" width="${Math.max(1, x(G.d[i + 1]) - x(G.d[i]) + 0.4).toFixed(1)}" height="5" fill="${WARN}"/>`;
       }
