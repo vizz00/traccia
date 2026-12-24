@@ -39,11 +39,56 @@ export function heightsFromRgba(rgba, size) {
   return h;
 }
 
+// Lettura di una griglia di quote anche appena fuori dal bordo: lì si prosegue la pendenza del bordo
+// (riflessione: 2·bordo − punto simmetrico). Ripetere l'ultimo pixel dimezzerebbe la pendenza sul bordo
+// e lascerebbe righe "meno ripide" tra una tessera e l'altra.
+function heightReader(h, size) {
+  const last = size - 1;
+  const inRow = (r, x) => {
+    if (x < 0) return 2 * h[r] - h[r + Math.min(last, -x)];
+    if (x > last) return 2 * h[r + last] - h[r + Math.max(0, 2 * last - x)];
+    return h[r + x];
+  };
+  return (x, y) => {
+    if (y < 0) return 2 * inRow(0, x) - inRow(Math.min(last, -y) * size, x);
+    if (y > last) return 2 * inRow(last * size, x) - inRow(Math.max(0, 2 * last - y) * size, x);
+    return inRow(y * size, x);
+  };
+}
+
+// Sfocatura leggera (gaussiana, sigma in pixel) delle quote: a 1,6 m il rilievo ha sassi e rumore
+// che riempirebbero la mappa di puntini.
+export function smoothHeights(h, size, sigma) {
+  const R = Math.ceil(sigma * 3);
+  const k = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sigma * sigma)));
+  const sum = k.reduce((a, v) => a + v, 0);
+  for (let i = 0; i < k.length; i++) k[i] /= sum;
+  const pass = (src, dx, dy) => {
+    const at = heightReader(src, size);
+    const out = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const c = dx ? x : y, i = y * size + x;
+        let v = 0;
+        if (c >= R && c < size - R) {
+          const step = dx + dy * size;
+          for (let j = -R; j <= R; j++) v += k[j + R] * src[i + j * step];
+        } else {
+          for (let j = -R; j <= R; j++) v += k[j + R] * at(x + j * dx, y + j * dy);
+        }
+        out[i] = v;
+      }
+    }
+    return out;
+  };
+  return pass(pass(h, 1, 0), 0, 1);
+}
+
 // Ritaglia un pezzo quadrato (sx, sy, lato n) di una griglia di quote e lo ingrandisce a "size"
 // con interpolazione bilineare (si interpolano le quote, non i colori).
 export function upsampleHeights(h, srcSize, sx, sy, n, size) {
   const out = new Float32Array(size * size);
-  const at = (x, y) => h[Math.min(srcSize - 1, Math.max(0, y)) * srcSize + Math.min(srcSize - 1, Math.max(0, x))];
+  const at = heightReader(h, srcSize);
   for (let row = 0; row < size; row++) {
     const fy = sy + ((row + 0.5) * n) / size - 0.5;
     const y0 = Math.floor(fy), ty = fy - y0;
@@ -59,10 +104,10 @@ export function upsampleHeights(h, srcSize, sx, sy, n, size) {
 }
 
 // Quote → immagine colorata delle pendenze (Uint8ClampedArray RGBA).
-// Metodo di Horn sui 3×3 vicini; ai bordi si ripete l'ultimo pixel.
+// Metodo di Horn sui 3×3 vicini; ai bordi si prosegue la pendenza (heightReader).
 export function slopeFromHeights(h, size, z, y) {
   const out = new Uint8ClampedArray(size * size * 4);
-  const at = (x, yy) => h[Math.min(size - 1, Math.max(0, yy)) * size + Math.min(size - 1, Math.max(0, x))];
+  const at = heightReader(h, size);
   for (let row = 0; row < size; row++) {
     const cell = metersPerPixel(z, pixelLat(z, y, row, size), size);
     for (let col = 0; col < size; col++) {
@@ -101,7 +146,7 @@ export function slopeImage(rgba, size, z, y) {
 // Quota, pendenza e esposizione in un punto di una tessera (px, py = pixel con decimali).
 // Pendenza col metodo di Horn; esposizione = direzione verso cui scende il pendio, gradi da nord in senso orario.
 export function terrainAt(h, size, z, y, px, py) {
-  const at = (x, yy) => h[Math.min(size - 1, Math.max(0, yy)) * size + Math.min(size - 1, Math.max(0, x))];
+  const at = heightReader(h, size);
   const col = Math.min(size - 1, Math.max(0, Math.floor(px)));
   const row = Math.min(size - 1, Math.max(0, Math.floor(py)));
   const cell = metersPerPixel(z, pixelLat(z, y, row, size), size);

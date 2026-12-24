@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { terrariumHeight, metersPerPixel, slopeColor, slopeImage, pixelLat, upsampleHeights } from '../js/slope.js';
+import { terrariumHeight, metersPerPixel, slopeColor, slopeImage, pixelLat, upsampleHeights, slopeFromHeights, smoothHeights } from '../js/slope.js';
 
 const encode = (h) => {
   const v = h + 32768;
@@ -64,4 +64,25 @@ test('pendenze rimpicciolite: vince il pixel più ripido', () => {
   shrinkSlope(px, 4, out, 1, 0);
   assert.deepEqual([...out.subarray(2 * 4, 2 * 4 + 4)], CLS[1].rgba);
   assert.equal(out[3 * 4 + 3], 0);
+});
+
+test('bordo della tessera: un pendio uniforme non perde pendenza (niente righe tra le tessere)', () => {
+  const n = 32, z = 15, y = 11700;
+  const cell = metersPerPixel(z, pixelLat(z, y, 16, n), n);
+  const h = new Float32Array(n * n);
+  const k = Math.tan((42 * Math.PI) / 180) * cell;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) h[r * n + c] = 3000 - (c + r) * k * Math.SQRT1_2;
+  for (const g of [h, smoothHeights(h, n, 1.2)]) {
+    const px = slopeFromHeights(g, n, z, y);
+    for (let i = 0; i < n * n; i++) assert.deepEqual([...px.slice(i * 4, i * 4 + 3)], [227, 6, 19], `pixel ${i}`);
+  }
+});
+
+test('smoothHeights: toglie un sasso isolato, lascia il pendio', () => {
+  const n = 32;
+  const h = new Float32Array(n * n).fill(100);
+  h[16 * n + 16] = 103;
+  const s = smoothHeights(h, n, 1.2);
+  assert.ok(s[16 * n + 16] < 100.5);
+  assert.ok(Math.abs(s[0] - 100) < 1e-3);
 });

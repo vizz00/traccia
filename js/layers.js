@@ -57,7 +57,7 @@ export const OVERLAYS = [
     group: 'Pendio e valanghe',
     age: 'Rilievo LiDAR 2010–2023 circa: non tiene conto della neve',
     title: 'Pendenze',
-    info: "Giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: LiDAR a ~3 m in Svizzera e in gran parte delle Alpi, più grossolane altrove. Compaiono da vicino.",
+    info: "Giallo da 30°, arancio da 35°, rosso da 40°, viola oltre 45°. Calcolate dal rilievo Mapterhorn: dettaglio fino a ~2 m in Svizzera, Valle d'Aosta e Francia, 2,5–5 m nel resto delle Alpi italiane, più grossolano altrove. Senza rete, nelle zone scaricate, ~3 m. Compaiono da vicino.",
     kind: 'slope',
     legend: [['#f5e400', '30°'], ['#f39200', '35°'], ['#e30613', '40°'], ['#a64ca6', '45°+']],
     on: false,
