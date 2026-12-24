@@ -102,7 +102,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
 
   function fitPadding() {
     const wide = window.innerWidth >= 700;
-    return wide ? { top: 70, left: 500, right: 90, bottom: 60 } : { top: 70, left: 40, right: 80, bottom: Math.min(window.innerHeight * 0.55, 420) };
+    return wide ? { top: 70, left: 500, right: 90, bottom: 60 } : { top: 70, left: 40, right: 80, bottom: window.innerHeight * 0.58 + 24 } /* la scheda arriva al 58% */;
   }
 
   // ---------- Costruzione della gita ----------
@@ -162,15 +162,28 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     loadRisk(mine);
   }
   // Tornata la rete: si completa quello che mancava.
-  window.addEventListener('online', async () => {
+  let completing = false;
+  async function complete() {
     const mine = G;
-    if (!mine || !(mine.terrain === 'none' || mine.coarse)) return;
-    await loadTerrain(mine);
-    if (G === mine && (!mine.av || mine.av.status === 'error' || !mine.gpxEle)) loadOfficial(mine);
-  });
+    if (!mine || completing || !navigator.onLine) return;
+    const redo = mine.terrain === 'none' || mine.coarse;
+    if (redo) {
+      completing = true;
+      try { await loadTerrain(mine); } finally { completing = false; }
+      if (G !== mine) return;
+    }
+    const lacks = (x) => x?.status === 'error' || x?.stale;
+    const again = redo && !mine.gpxEle; // senza quote nel GPX il punto più alto si conosce solo ora
+    if (again || lacks(mine.av)) loadAvalanche(mine);
+    if (again || lacks(mine.meteo)) loadWeather(mine);
+    if (again || lacks(mine.snow)) loadSnow(mine);
+    if (!redo && lacks(mine.wind)) loadWind(mine);
+  }
+  window.addEventListener('online', complete);
   // App riaperta il giorno dopo: "Oggi" dev'essere oggi.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden || !G?.av?.day || G.av.day === romeDate(new Date(), avDay)) return;
+    if (document.hidden) return;
+    if (!G?.av?.day || G.av.day === romeDate(new Date(), avDay)) { complete(); return; }
     loadAvalanche(G);
     loadWeather(G);
     loadWind(G);
@@ -206,8 +219,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     try {
       const pts = new Float64Array(mine.s.length * 2);
       mine.s.forEach((p, i) => { pts[i * 2] = p.lon; pts[i * 2 + 1] = p.lat; });
-      const { data } = await runJob({ type: 'risk', z: TERRAIN_Z, pts });
+      const { data, coarse } = await runJob({ type: 'risk', z: TERRAIN_Z, pts });
       if (G !== mine) return;
+      mine.coarse ||= coarse;
       mine.risk = { status: 'ok', data: new Float32Array(data) };
       computeHz();
     } catch (err) {
@@ -405,7 +419,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     let html = `
       <div class="gita-head">
         <h2>${esc(G.name)}</h2>
-        <button type="button" class="icon-btn" id="gita-fold" aria-label="Riduci" aria-expanded="true">
+        <button type="button" class="icon-btn" id="gita-fold" aria-label="Riduci" aria-expanded="${!card.classList.contains('folded')}">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <button type="button" class="icon-btn" id="gita-close" aria-label="Chiudi la gita">
@@ -431,6 +445,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     fold.addEventListener('click', () => {
       const folded = card.classList.toggle('folded');
       fold.setAttribute('aria-expanded', String(!folded));
+      fitProfile();
     });
     drawProfile();
     bindAnalysis();
@@ -584,8 +599,16 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     return h;
   }
 
+  // Cambiata scheda, si riparte dal suo inizio. La riga è "sticky": per sapere dov'è davvero la si stacca un attimo.
+  function toTabTop() {
+    const t = body.querySelector('.gita-tabs');
+    t.style.position = 'static';
+    const y = t.offsetTop - 64;
+    t.style.position = '';
+    if (card.scrollTop > y) card.scrollTop = y;
+  }
   function bindAnalysis() {
-    body.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); const t = body.querySelector('.gita-tabs'); if (card.scrollTop > t.offsetTop - 64) card.scrollTop = t.offsetTop - 64; }));
+    body.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); toTabTop(); }));
     body.querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => { limitMode = b.dataset.grade === 'auto' ? 'auto' : +b.dataset.grade; const y = body.scrollTop; render(); body.scrollTop = y; }));
     body.querySelectorAll('[data-sec-toggle]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secToggle; SEC[k].open = !SEC[k].open; saveSec(); const y = body.scrollTop; render(); body.scrollTop = y; }));
     body.querySelectorAll('[data-sec-on]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.secOn; SEC[k].on = !SEC[k].on; saveSec(); const y = body.scrollTop; drawOnMap(); render(); body.scrollTop = y; }));
@@ -606,10 +629,12 @@ export function initGita({ map, maplibregl, runJob, toast }) {
 
   // Profilo: colonne colorate per fascia di pendenza.
   let geo = null;
+  let drawnW = 0; // larghezza vera all'ultimo disegno: 0 = la scheda era nascosta o ridotta
   function drawProfile() {
     const svg = $('gita-svg');
     if (!svg) return;
-    const W = Math.max(260, svg.parentElement.clientWidth), H = 150, L = 38, Rr = 6, T = 8, B = 18;
+    drawnW = svg.parentElement.clientWidth;
+    const W = Math.max(260, drawnW), H = 150, L = 38, Rr = 6, T = 8, B = 18;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('width', W); svg.setAttribute('height', H);
     const e = G.ele.filter(Number.isFinite);
@@ -688,7 +713,14 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       (Number.isFinite(G.ele[cursor]) ? ` · ${Math.round(G.ele[cursor])} m` : '') +
       (Number.isFinite(sl) ? ` · pendio ${Math.round(sl)}°${Number.isFinite(asp) ? ' ' + SECTORS[Math.round(asp / 45) % 8] : ''}` : '');
   }
-  window.addEventListener('resize', () => { if (G && !card.hidden) drawProfile(); });
+  // Il profilo si ridisegna quando cambia la larghezza, anche se la scheda torna in vista dopo i Livelli.
+  function fitProfile() {
+    const w = $('gita-profile')?.clientWidth;
+    if (!G || !w || w === drawnW) return;
+    drawProfile();
+    updateReadout();
+  }
+  new ResizeObserver(fitProfile).observe(body);
 
   function clearGita() {
     G = null; cursor = null;

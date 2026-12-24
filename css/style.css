@@ -66,7 +66,7 @@ body {
 
 /* Pannello livelli: foglio dal basso */
 .sheet {
-  position: fixed; z-index: 20;
+  position: fixed; z-index: 21; /* sopra la barra del disegno */
   left: 0; right: 0; bottom: 0;
   max-height: min(78vh, 640px); overflow-y: auto;
   padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
@@ -401,6 +401,7 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
   .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(var(--nav-h) + 40px + env(safe-area-inset-bottom)); }
   body.drawing .main-nav { display: none; }
+  body:has(.st-popup) .main-nav { visibility: visible; }
   body.searching .search-bar { right: 12px; max-width: none; }
   body.searching .map-buttons { padding-top: 54px; }
 }
@@ -416,7 +417,9 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 .map-legend p { display: flex; gap: 10px; margin: 0; }
 .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .map-legend i { width: 12px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
-@media (max-width: 699px) { .map-legend { bottom: calc(var(--nav-h) + 40px + env(safe-area-inset-bottom)); } }
+@media (min-width: 700px) { body:has(.gita:not([hidden])) .map-legend { left: 484px; } } /* accanto alla scheda, non sotto */
+/* Su telefono sta in alto, sotto il nome: in basso la coprirebbero la gita e la barra del disegno. */
+@media (max-width: 699px) { .map-legend { top: calc(66px + env(safe-area-inset-top)); left: 12px; bottom: auto; } }
 
 /* ---------- Scelte esclusive: un solo comando a segmenti, come in Polvere ---------- */
 .chips { gap: 0; padding: 3px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; }

@@ -45,16 +45,32 @@ export function initPoint({ map, maplibregl, runJob }) {
     card.hidden = false;
     render();
     keepVisible(lat, lon);
+    loadBulletin(my); // non aspetta il rilievo
+    await loadTerrain(my);
+    if (my === seq) loadWeather(my);
+  }
+
+  async function loadTerrain(my) {
+    const { lat, lon } = P;
     try {
-      const { data } = await runJob({ type: 'sample', z: TERRAIN_Z, pts: new Float64Array([lon, lat]) });
+      const { data, coarse } = await runJob({ type: 'sample', z: TERRAIN_Z, pts: new Float64Array([lon, lat]) });
       if (my !== seq) return;
       const f = new Float32Array(data);
-      Object.assign(P, { ele: f[0], slope: f[1], aspect: f[2], terrain: Number.isFinite(f[0]) ? 'ok' : 'none' });
+      Object.assign(P, { ele: f[0], slope: f[1], aspect: f[2], terrain: Number.isFinite(f[0]) ? 'ok' : 'none', coarse });
     } catch { if (my !== seq) return; P.terrain = 'none'; }
     render();
-    loadBulletin(my);
-    loadWeather(my);
   }
+  // Tornata la rete o riaperta l'app: si completa quello che mancava, e "Oggi" dev'essere oggi.
+  async function refresh() {
+    if (!P || document.hidden || !navigator.onLine) return;
+    const my = seq, lacks = (x) => x.status === 'error' || x.stale;
+    if (lacks(P.av) || (P.av.day && P.av.day !== romeDate(new Date(), day))) loadBulletin(my);
+    const redo = P.terrain === 'none' || P.coarse;
+    if (redo) await loadTerrain(my);
+    if (my === seq && (lacks(P.wx) || (redo && P.wx.status === 'noele'))) loadWeather(my);
+  }
+  window.addEventListener('online', refresh);
+  document.addEventListener('visibilitychange', refresh);
 
   async function loadBulletin(my) {
     const ask = ++avSeq; // vale solo l'ultima richiesta (Oggi/Domani toccati in fretta)
@@ -63,7 +79,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     try {
       const r = await bulletinForPoint(P.lat, P.lon, { day: romeDate(new Date(), day) });
       if (my !== seq || ask !== avSeq) return;
-      P.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone } : { status: 'ok', ...r };
+      P.av = !r ? { status: 'none' } : !r.bulletin ? { status: 'empty', zone: r.zone, day: r.day } : { status: 'ok', ...r };
     } catch { if (my !== seq || ask !== avSeq) return; P.av = { status: 'error' }; }
     render();
   }
@@ -118,6 +134,7 @@ export function initPoint({ map, maplibregl, runJob }) {
     body.innerHTML = `<div class="gita-head"><h2 class="pt-ele">${big}</h2>
       <button type="button" class="icon-btn" id="point-close" aria-label="Chiudi il punto"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <p class="gita-sub">${small}${dms(P.lat, 'N', 'S')} ${dms(P.lon, 'E', 'O')}</p>
+      ${P.coarse ? '<p class="gita-sub"><b>Rilievo poco preciso:</b> la rete non ha risposto e la pendenza può essere sottostimata.</p>' : ''}
       ${bulletinHtml()}${weatherHtml()}`;
     body.scrollTop = y;
     document.getElementById('point-close').addEventListener('click', close);

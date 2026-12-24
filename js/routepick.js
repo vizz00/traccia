@@ -70,7 +70,7 @@ export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
   map.on('click', (e) => {
     // Il tocco sul punto (point.js) aspetta questo esito: se c'è un itinerario sotto il dito apre il suo menu.
     map.__routePick = null;
-    if (!isOn('ski-tour') || map.getZoom() < 11) return;
+    if (!isOn('ski-tour') || map.getZoom() < 11 || document.body.classList.contains('drawing')) return;
     map.__routePick = (async () => {
       try {
         const b = map.getBounds(), c = map.getCanvas();

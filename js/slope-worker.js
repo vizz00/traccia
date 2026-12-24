@@ -163,7 +163,7 @@ async function sample({ z, pts }, info) {
 }
 
 // Terreno attorno a ogni punto (vedi risk.js). pts = [lon, lat, ...]; ritorna Float32Array(n * RISK_STRIDE).
-async function risk({ z, pts }) {
+async function risk({ z, pts }, info) {
   const n = pts.length / 2;
   const keys = new Map();
   for (let i = 0; i < n; i++) {
@@ -175,7 +175,7 @@ async function risk({ z, pts }) {
   const cache = new Map();
   const list = [...keys.values()];
   for (let k = 0; k < list.length; k += 6) {
-    await Promise.all(list.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty)); }));
+    await Promise.all(list.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty, info)); }));
   }
   const heightAt = makeHeightAt(z, (tx, ty) => cache.get(`${tx}/${ty}`) || null, lonLatToTile);
   const out = new Float32Array(n * RISK_STRIDE).fill(NaN);
@@ -185,7 +185,7 @@ async function risk({ z, pts }) {
 
 // Percorso a minor sforzo da a a b ([lon, lat]), per il disegno assistito.
 // Ritorna Float32Array [metri su pendii oltre la soglia, lon, lat, lon, lat, ...].
-async function gridFor(a, b) {
+async function gridFor(a, b, info) {
   const spec = gridSpec(a, b);
   let z = 14, keys = [];
   for (; z >= 12; z--) {
@@ -197,7 +197,7 @@ async function gridFor(a, b) {
   if (keys.length > 36) throw new Error('tratto troppo lungo');
   const cache = new Map();
   for (let k = 0; k < keys.length; k += 6) {
-    await Promise.all(keys.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty)); }));
+    await Promise.all(keys.slice(k, k + 6).map(async ([tx, ty]) => { cache.set(`${tx}/${ty}`, await heightsFor(z, tx, ty, info)); }));
   }
   const heightAt = makeHeightAt(z, (tx, ty) => cache.get(`${tx}/${ty}`) || null, lonLatToTile);
   const h = new Float32Array(spec.nx * spec.ny);
@@ -205,8 +205,8 @@ async function gridFor(a, b) {
   return { spec, grid: { h, nx: spec.nx, ny: spec.ny, cellX: spec.cellX, cellY: spec.cellY } };
 }
 
-async function route({ a, b, maxDeg }) {
-  const { spec, grid } = await gridFor(a, b);
+async function route({ a, b, maxDeg }, info) {
+  const { spec, grid } = await gridFor(a, b, info);
   const path = findPath(grid, lonLatToCell(spec, a[0], a[1]), lonLatToCell(spec, b[0], b[1]), { maxDeg });
   if (!path) throw new Error('nessun percorso');
   const over = steepMeters(grid, path, maxDeg);
@@ -320,7 +320,7 @@ self.onmessage = async (e) => {
   const { id, job } = e.data;
   const info = { coarse: false };
   try {
-    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job, info) : job.type === 'sample' ? await sample(job, info) : job.type === 'risk' ? await risk(job) : job.type === 'route' ? await route(job) : await slope(job, info);
+    const data = job.type === 'ch' ? await ch(job) : job.type === 'probe' ? await probe(job) : job.type === 'dem' ? await dem(job, info) : job.type === 'sample' ? await sample(job, info) : job.type === 'risk' ? await risk(job, info) : job.type === 'route' ? await route(job, info) : await slope(job, info);
     self.postMessage({ id, data, coarse: info.coarse }, [data]);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
