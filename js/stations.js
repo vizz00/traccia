@@ -75,7 +75,7 @@ const fmt = (d) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sh
 // Altre stazioni (Valle d'Aosta, Piemonte, Lombardia, SLF): le legge lo stesso servizio gratuito di Polvere
 // (Cloudflare Worker) con i permessi che i siti originali non danno.
 // Dati: Dati Meteo Asti (CC BY 2.5 IT), Centro Funzionale VdA (CC BY 4.0), Arpa Piemonte (CC BY 4.0), SLF, ARPA Lombardia (CC BY 4.0), MeteoSvizzera.
-export const NETWORK_URL = 'https://crimson-fog-a5fa.riccardovizzolini0.workers.dev/';
+export const NETWORK_URL = 'https://crimson-fog-a5fa.polvere-meteo.workers.dev/';
 
 // "2026-12-14 13:00:42" oppure "14/12/2026 13:00" (ora locale italiana) -> ISO UTC
 export function romeToUtc(v) {
