@@ -1,5 +1,8 @@
 // Gita: apri un GPX, vedi la traccia sulla mappa, il profilo colorato per pendenza e l'analisi.
-import { parseGPX } from './gpx.js';
+import { parseGPX, toGPX } from './gpx.js';
+import { timeline, crux, plan, locateOnTrack } from './plan.js';
+import { shareHash, parseShare, encodeTrack, decodeTrack, simplify } from './share.js';
+import { listSaved, saveTrip, removeTrip } from './saved.js';
 import { resample, smooth, gainLoss, estimateHours, BANDS, bandOf, MUNTER, munterFor, kmPerBand, sections, aspectBins, SECTORS } from './track.js';
 
 import { snowState, ensureSnowDate, snowPixels, sampleSnow, snowSummary, seenShare, SNOW_MIN_FRAC } from './snow.js';
@@ -49,11 +52,15 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   let tab = 'av'; // scheda aperta: 'av' (bollettino e stime), 'wx' (meteo e neve), 'sl' (pendenze)
   const TABS = [['av', 'Valanghe'], ['wx', 'Meteo e neve'], ['sl', 'Pendenze']];
   let cursor = null; // indice del campione evidenziato
-  let cursorMarker = null, startMarker = null, endMarker = null;
+  let cursorMarker = null, startMarker = null, endMarker = null, cruxMarker = null;
+  let planDay = null; // 0 = oggi, 1 = domani; null = domani se la mattina è già passata
+  let startAt = null; // ora di partenza scelta (ore decimali)
+  let fix = null; // ultima posizione: { latitude, longitude, accuracy, stale }
 
   // ---------- Apertura ----------
   function showSheet(open) {
     openSheet.hidden = !open;
+    if (open) renderSaved();
     btn.setAttribute('aria-expanded', String(open));
   }
   btn.addEventListener('click', () => {
@@ -70,7 +77,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   });
   $('gpx-url-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (urlInput.value.trim()) loadUrl(urlInput.value.trim());
+    const url = urlInput.value.trim();
+    if (!url) return;
+    if (url.includes('#g=')) openShared(url); else loadUrl(url);
   });
   const dropEl = $('drop-hint');
   window.addEventListener('dragover', (e) => { e.preventDefault(); dropEl.hidden = false; });
@@ -118,12 +127,16 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       slope: s.map(() => NaN), aspect: s.map(() => NaN),
       recorded: timed ? (gpx.points[gpx.points.length - 1].time - gpx.points[0].time) / 3600000 : null,
       terrain: 'loading',
+      savedId: gpx.savedId || null, note: gpx.note || '', prev: null, off: null,
     };
-    cursor = null;
+    if (gpx.recorded) G.recorded = gpx.recorded;
+    cursor = null; startAt = null; planDay = null;
     tab = 'av';
     drawOnMap();
     render();
     card.hidden = false;
+    card.scrollTop = 0;
+    track();
     const b = G.s.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: fitPadding(), duration: 800, maxZoom: 15 });
     const mine = G;
@@ -151,6 +164,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       G.aspect = Array.from({ length: n }, (_, i) => f[i * 3 + 2]);
       if (!G.gpxEle && dem.some(Number.isFinite)) { G.ele = smooth(dem, 2); G.eleFromDem = true; }
       G.terrain = G.slope.some(Number.isFinite) ? 'ok' : 'none';
+      G.tl = null;
     } catch (err) {
       if (G === mine) G.terrain = 'none';
     }
@@ -158,6 +172,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     computeAv();
     drawOnMap();
     render();
+    track();
     loadWind(mine);
     loadRisk(mine);
   }
@@ -385,11 +400,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
       map.getSource('gita-wind').setData({ type: 'FeatureCollection', features: wind });
       map.getSource('gita-warn').setData({ type: 'FeatureCollection', features: warn });
       map.getSource('gita-seg').setData({ type: 'FeatureCollection', features: feats });
-      for (const m of [startMarker, endMarker]) m?.remove();
-      startMarker = endMarker = null;
+      for (const m of [startMarker, endMarker, cruxMarker]) m?.remove();
+      startMarker = endMarker = cruxMarker = null;
       if (G) {
         startMarker = new maplibregl.Marker({ element: dot('gita-pin gita-start') }).setLngLat(coords[0]).addTo(map);
         endMarker = new maplibregl.Marker({ element: dot('gita-pin gita-end') }).setLngLat(coords[coords.length - 1]).addTo(map);
+        const c = cruxNow();
+        if (c) { const el = dot('gita-crux'); el.textContent = '!'; el.title = 'Punto chiave'; cruxMarker = new maplibregl.Marker({ element: el }).setLngLat(coords[c.k]).addTo(map); }
       }
     };
     if (mapLoaded) apply(); else map.once('style.load', apply);
@@ -414,6 +431,9 @@ export function initGita({ map, maplibregl, runJob, toast }) {
 
   function render() {
     if (!G) { card.hidden = true; return; }
+    // La scheda si ridisegna quando arrivano i dati: chi sta scrivendo non perde il cursore.
+    const active = body.contains(document.activeElement) ? document.activeElement : null;
+    const keep = active?.id ? { id: active.id, a: active.selectionStart, b: active.selectionEnd } : null;
     const st = stats();
     const loading = G.terrain === 'loading';
     let html = `
@@ -433,12 +453,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
         <div><b>${st.hasEle ? fmtH(st.hours) : '–'}</b><span>tempo circa</span></div>
       </div>
       <p class="gita-sub">${st.hasEle ? `Quota ${fmtM(st.min)} – ${fmtM(st.max)}${G.eleFromDem ? ' (dal rilievo, il GPX non ha quote)' : ''}` : 'Il GPX non ha quote e il rilievo non è disponibile.'}${G.recorded ? ` · registrato: ${fmtH(G.recorded)}` : ''}</p>
+      <div id="gita-pos" class="gita-pos" role="status" hidden></div>
       <div class="gita-profile" id="gita-profile"><svg id="gita-svg" role="img" aria-label="Profilo altimetrico colorato per pendenza"></svg><div class="gita-readout" id="gita-readout">Scorri sul profilo per vedere quota e pendenza</div></div>`;
     if (loading) html += '<p class="gita-sub">Calcolo le pendenze dal rilievo…</p>';
     else if (G.terrain === 'none') html += '<p class="gita-sub">Pendenze non disponibili (rilievo non raggiungibile o fuori copertura). Riprova con la rete.</p>';
     // Sopra le schede: vale per il profilo, le stime e le pendenze.
     else if (G.coarse) html += '<p class="gita-sub"><b>Rilievo poco preciso:</b> la rete non ha risposto e le pendenze possono essere sottostimate.</p>';
-    html += tabsHtml();
+    html += cruxHtml() + actionsHtml() + tabsHtml();
     body.innerHTML = html;
     $('gita-close').addEventListener('click', clearGita);
     const fold = $('gita-fold');
@@ -449,7 +470,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     });
     drawProfile();
     bindAnalysis();
+    bindTrip();
     updateReadout();
+    updatePos();
+    if (keep) {
+      const el = $(keep.id);
+      if (el) { el.focus({ preventScroll: true }); if (keep.a != null) el.setSelectionRange(keep.a, keep.b); }
+    }
   }
 
   // Bollettino, meteo e neve non dipendono dal rilievo: si vedono anche mentre si carica o se manca.
@@ -458,7 +485,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const need = (what) => `<p class="gita-sub">${G.terrain === 'loading' ? 'Aspetto il rilievo…' : what}</p>`;
     return `
       <div class="chips gita-tabs" role="group" aria-label="Sezioni della gita">${TABS.map(([k, t]) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>
-      ${tab === 'av' ? bulletinHtml() + (ok ? estimates() : '') : tab === 'wx' ? (meteoHtml() || need('Senza le quote niente meteo.')) + snowHtml() : ok ? slopesHtml() : need('Senza il rilievo niente pendenze.')}`;
+      ${tab === 'av' ? bulletinHtml() + (ok ? estimates() : '') : tab === 'wx' ? planHtml() + (meteoHtml() || need('Senza le quote niente meteo.')) + snowHtml() : ok ? slopesHtml() : need('Senza il rilievo niente pendenze.')}`;
   }
   function slopesHtml() {
     const km = kmPerBand(G.slope, G.d);
@@ -599,6 +626,210 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     return h;
   }
 
+  // ---------- Punto chiave ----------
+  function cruxNow() {
+    if (!G || G.terrain !== 'ok') return null;
+    return crux(G.d, G.slope, [
+      { on: G.avc?.hit.map((h) => h.length > 0), text: 'sui pendii del bollettino' },
+      { on: G.hz && G.hz.trap.map((v, i) => v || G.hz.runout[i]), text: 'in canale o sotto un pendio' },
+    ]);
+  }
+  const kmTxt = (m) => (m / 1000).toFixed(1).replace('.', ',');
+  function cruxHtml() {
+    const c = cruxNow();
+    if (!c) return G.terrain === 'ok' ? '<p class="gita-sub">Nessun tratto chiave: la traccia non passa su pendii oltre i 30°.</p>' : '';
+    const asp = G.aspect[c.k];
+    const bits = [`${Math.round(c.mean)}° in media, max ${Math.round(c.max)}°`];
+    if (Number.isFinite(asp)) bits.push(`esposto a ${SEC_FROM[SECTORS[Math.round(asp / 45) % 8]]}`);
+    if (Number.isFinite(G.ele[c.k])) bits.push(`${Math.round(G.ele[c.k])} m`);
+    return `<button type="button" class="gita-crux-row" id="gita-crux"><i>!</i><span><b>Punto chiave · km ${kmTxt(G.d[c.i0])} – ${kmTxt(G.d[c.i1])}</b><span>${bits.join(' · ')}${c.tags.length ? ' · ' + c.tags.join(', ') : ''}</span></span></button>`;
+  }
+  function cruxMark(x, top) {
+    const c = cruxNow();
+    if (!c) return '';
+    const px = x(G.d[c.k]);
+    return `<path d="M${(px - 5).toFixed(1)} ${top - 7}h10l-5 8Z" fill="#fff"/>`;
+  }
+
+  // ---------- Salva e condividi ----------
+  function actionsHtml() {
+    let h = `<div class="gita-actions">
+      <button type="button" class="chip" id="gita-save" aria-pressed="${!!G.savedId}">${G.savedId ? 'Salvata ✓' : 'Salva gita'}</button>
+      <button type="button" class="chip" id="gita-share">Condividi link</button>
+    </div>`;
+    if (G.savedId) h += `<div class="gita-edit">
+      <input id="gita-name" type="text" maxlength="80" value="${esc(G.name)}" aria-label="Nome della gita">
+      <textarea id="gita-note" rows="2" maxlength="600" placeholder="Note tue (es. neve fradicia a marzo)" aria-label="Note sulla gita">${esc(G.note)}</textarea>
+    </div>`;
+    return h;
+  }
+  // Traccia in forma compatta, con le quote solo se sono quelle del GPX.
+  const compactPoints = () => G.s.map((p, i) => ({ lat: p.lat, lon: p.lon, ele: G.gpxEle ? G.gpxEle[i] : null }));
+  function remember(name, points) {
+    try { localStorage.setItem(STORE, JSON.stringify({ text: toGPX(name, points), name, savedId: G?.savedId || null })); } catch { /* troppo grande */ }
+  }
+  function toggleSave() {
+    if (G.savedId) {
+      // Un secondo tocco su "Salvata" non cancella niente: si elimina dall'elenco.
+      showSheet(true);
+      return;
+    }
+    const st = stats();
+    const trip = { id: `g${Date.now().toString(36)}`, name: G.name, note: '', savedAt: Date.now(), total: G.total, up: st.hasEle ? st.up : null, recorded: G.recorded, track: encodeTrack(simplify(compactPoints(), 4)) };
+    if (!saveTrip(trip)) return toast('Non c\'è più spazio per salvare: elimina qualche gita o zona offline.');
+    G.savedId = trip.id;
+    remember(G.name, compactPoints());
+    render();
+    toast('Gita salvata. La ritrovi nel menu Gita.');
+  }
+  async function share() {
+    const url = location.origin + location.pathname + shareHash(G.name, compactPoints());
+    if (navigator.share) {
+      try { await navigator.share({ title: G.name, url }); return; } catch (err) { if (err.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link copiato: incollalo in un messaggio.'); } catch { toast('Non riesco a copiare il link su questo dispositivo.'); }
+  }
+  function openShared(url) {
+    let got;
+    try { got = parseShare(url); } catch (err) { toast(err.message); return false; }
+    if (!got) return false;
+    openPoints(got.points, got.name, { persist: true });
+    return true;
+  }
+  function openSaved(t) {
+    let points;
+    try { points = decodeTrack(t.track); } catch (err) { return toast(err.message); }
+    openPoints(points, t.name, { persist: true, savedId: t.id, note: t.note, recorded: t.recorded });
+  }
+  function renderSaved() {
+    const box = $('saved-list');
+    const all = listSaved();
+    box.innerHTML = all.length ? `<h3>Gite salvate</h3><ul class="off-list">${all.map((t) => `
+      <li class="off-zone"><button type="button" class="off-name" data-open="${esc(t.id)}">${esc(t.name)}</button>
+      <button type="button" class="chip off-del" data-del="${esc(t.id)}">Elimina</button>
+      <span class="off-meta">${fmtKm(t.total || 0)}${t.up != null ? ` · +${fmtM(t.up)}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</span></li>`).join('')}</ul>` : '';
+    box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { const t = listSaved().find((x) => x.id === b.dataset.open); if (t) openSaved(t); }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      // Due tocchi per eliminare.
+      if (b.textContent !== 'Sicuro?') { b.textContent = 'Sicuro?'; return; }
+      removeTrip(b.dataset.del);
+      if (G?.savedId === b.dataset.del) { G.savedId = null; render(); }
+      renderSaved();
+    }));
+  }
+
+  // ---------- Orari ----------
+  const clock = (h) => { const m = Math.round((((h % 24) + 24) % 24) * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const down15 = (h) => Math.floor(h * 4) / 4;
+  function planHtml() {
+    const m = G.meteo;
+    if (m?.status !== 'ok' || !Number.isFinite(G.ele[0])) return '';
+    const pd = planDay ?? (new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23' }) >= '10' ? 1 : 0);
+    const date = romeDate(new Date(), pd);
+    const day = m.summary.outlook?.find((d) => d.date === date);
+    const head = `<h3>Orari</h3><div class="chips" role="group" aria-label="Giorno della gita">${[0, 1].map((n) => `<button type="button" class="chip" data-plan-day="${n}" aria-pressed="${n === pd}">${n ? 'Domani' : 'Oggi'}</button>`).join('')}</div>`;
+    if (!day) return head + '<p class="gita-sub">Il meteo salvato non copre questo giorno: riprova con la rete.</p>';
+    G.tl ||= timeline(G.d, G.ele);
+    // Il satellite non vede neve su (quasi) tutto il percorso: il caldo non è un limite.
+    const bare = G.snow?.status === 'ok' && G.snow.sum.snow === 0 && seenShare(G.snow.sum) >= 0.9;
+    const slope = G.terrain === 'ok' && !bare ? G.slope : G.s.map(() => NaN);
+    const r = plan({ t: G.tl.t, ele: G.ele, slope, aspect: G.aspect }, day, m.ele);
+    const latest = down15(r.latest);
+    const start = startAt ?? Math.max(4, Math.min(8, latest));
+    const end = start + r.total;
+    const warmAsp = r.warm && Number.isFinite(G.aspect[r.warm.i]) ? ` esposti a ${SEC_FROM[SECTORS[Math.round(G.aspect[r.warm.i] / 45) % 8]]}` : '';
+    const limit = r.latest < 4
+      ? `<p class="plan-warn"><b>Non c'è una buona finestra.</b> ${r.warm && r.warm.start < r.lightStart ? 'I pendii ripidi si scaldano troppo presto.' : 'La gita è più lunga delle ore di luce.'}</p>`
+      : `<p class="plan-head"><b>Parti entro le ${clock(latest)}</b> <span>${r.warm && r.warm.start < r.lightStart ? 'per la neve sui pendii ripidi' : 'per rientrare con un’ora di luce'}${latest < day.sunrise - 0.5 ? ', partendo col buio' : ''}</span></p>`;
+    let warn = '';
+    if (end > day.sunset) warn += '<p class="plan-warn">Partendo a quest’ora rientri col buio.</p>';
+    else if (end > day.sunset - 1) warn += '<p class="plan-warn">Partendo a quest’ora resta meno di un’ora di luce.</p>';
+    if (r.warm && start > r.warm.start) warn += `<p class="plan-warn">A quest’ora passi al km ${kmTxt(G.d[r.warm.i])} dopo le ${clock(r.warm.hour)}, quando la neve si è già scaldata.</p>`;
+    return head + limit + `
+      <label class="plan-start">Se parto alle <input type="time" id="plan-start" step="900" value="${clock(start)}"></label>
+      <div class="wx-top"><div><b>${clock(start + r.toTop)}</b><span>in cima (${Math.round(G.ele[r.top])} m)</span></div><div><b>${clock(end)}</b><span>rientro</span></div><div><b>${clock(day.sunset)}</b><span>tramonto</span></div></div>
+      ${warn}
+      ${r.warm ? `<p class="gita-sub">Se c'è neve: sui pendii ripidi a ${Math.round(G.ele[r.warm.i])} m${warmAsp} si scalda dalle ${clock(r.warm.hour)} circa (km ${kmTxt(G.d[r.warm.i])}).</p>` : bare ? '<p class="gita-sub">Il satellite non vede neve sul percorso: nessun limite per il caldo.</p>' : ''}
+      <p class="gita-note">Stima: tempi senza soste, alba ${clock(day.sunrise)}, temperatura e nuvole dal modello meteo. Non dice se il pendio è sicuro.</p>`;
+  }
+
+  // ---------- Posizione sulla traccia ----------
+  function setPosition(coords, stale = false) {
+    fix = coords ? { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, stale } : fix && { ...fix, stale: true };
+    track();
+  }
+  function track() {
+    if (!G || !fix) return;
+    const at = locateOnTrack(G.s, fix.latitude, fix.longitude, G.prev);
+    const off = at.dist > Math.max(60, (fix.accuracy || 0) + 30);
+    if (!off) G.prev = at.d;
+    // L'avviso solo quando si esce, non a ogni posizione.
+    if (off && G.off === false && !fix.stale) { toast(`Sei fuori traccia di ${Math.round(at.dist)} m.`); navigator.vibrate?.(200); }
+    G.off = off;
+    G.at = at;
+    updatePos();
+  }
+  // Il punto "sei qui" sul profilo: solo quando si è sulla traccia.
+  function markOnProfile() {
+    const g = $('gita-me');
+    if (!g || !geo) return;
+    const i = G.at && !G.off ? Math.min(G.s.length - 1, Math.round(G.at.i + G.at.f)) : -1;
+    if (i < 0 || !Number.isFinite(G.ele[i])) return g.setAttribute('visibility', 'hidden');
+    const px = geo.x(G.at.d);
+    g.querySelector('line').setAttribute('x1', px);
+    g.querySelector('line').setAttribute('x2', px);
+    const c = g.querySelector('circle');
+    c.setAttribute('cx', px);
+    c.setAttribute('cy', geo.y(G.ele[i]));
+    c.setAttribute('fill', fix.stale ? '#8b9691' : '#3b9cff');
+    g.setAttribute('visibility', 'visible');
+  }
+  function updatePos() {
+    const el = $('gita-pos');
+    if (!el || !G?.at) return;
+    const { at } = G;
+    G.tl ||= timeline(G.d, G.ele);
+    const i = Math.min(G.s.length - 1, Math.round(at.i + at.f));
+    const n = G.s.length - 1;
+    const up = G.tl.up[n] - G.tl.up[i], down = G.tl.down[n] - G.tl.down[i], left = Math.max(0, G.total - at.d);
+    const rest = `mancano ${fmtKm(left)}${Number.isFinite(G.ele[i]) ? `, +${fmtM(up)}${down >= 20 ? `, −${fmtM(down)}` : ''} · circa ${fmtH(estimateHours(left, up, down))}` : ''}`;
+    const away = at.dist < 1000 ? `${Math.round(at.dist)} m` : fmtKm(at.dist);
+    el.hidden = false;
+    el.classList.toggle('off', G.off);
+    el.innerHTML = G.off
+      ? `<b>${at.dist < 1000 ? `Sei fuori traccia di ${away}` : `La traccia è a ${away} da te`}</b>${at.dist < 1000 ? `<span>dal km ${kmTxt(at.d)}: ${rest}</span>` : ''}`
+      : `<b>Sei al km ${kmTxt(at.d)}</b><span>${rest}</span>`;
+    if (fix.stale) el.innerHTML += '<span>Segnale perso: ultima posizione nota.</span>';
+    markOnProfile();
+  }
+
+  function bindTrip() {
+    $('gita-crux')?.addEventListener('click', () => {
+      const c = cruxNow();
+      showRange(c.i0, c.i1);
+      setCursor(c.k);
+    });
+    $('gita-save').addEventListener('click', toggleSave);
+    $('gita-share').addEventListener('click', share);
+    $('gita-name')?.addEventListener('input', (e) => {
+      const name = e.target.value.trim() || 'Gita';
+      G.name = name;
+      body.querySelector('.gita-head h2').textContent = name;
+      saveTrip({ id: G.savedId, name });
+      remember(name, compactPoints());
+    });
+    $('gita-note')?.addEventListener('input', (e) => { G.note = e.target.value; saveTrip({ id: G.savedId, note: G.note }); });
+    body.querySelectorAll('[data-plan-day]').forEach((b) => b.addEventListener('click', () => { planDay = +b.dataset.planDay; startAt = null; render(); }));
+    $('plan-start')?.addEventListener('change', (e) => {
+      const [h, m] = e.target.value.split(':').map(Number);
+      if (Number.isFinite(h)) { startAt = h + m / 60; render(); }
+    });
+  }
+  function showRange(i0, i1) {
+    const bb = G.s.slice(i0, i1 + 1).reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
+    map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { ...fitPadding(), top: 90 }, maxZoom: 16, duration: 700 });
+  }
+
   // Cambiata scheda, si riparte dal suo inizio. La riga è "sticky": per sapere dov'è davvero la si stacca un attimo.
   function toTabTop() {
     const t = body.querySelector('.gita-tabs');
@@ -620,9 +851,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     const hzs = hazardSections();
     body.querySelectorAll('[data-sec], [data-warn], [data-wind], [data-trap], [data-cor]').forEach((b) => b.addEventListener('click', () => {
       const s = b.dataset.trap != null ? hzs.trap[+b.dataset.trap] : b.dataset.cor != null ? hzs.cor[+b.dataset.cor] : b.dataset.wind != null ? winds[+b.dataset.wind] : b.dataset.warn != null ? warns[+b.dataset.warn] : secs[+b.dataset.sec];
-      const part = G.s.slice(s.i0, s.i1 + 1);
-      const bb = part.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [180, 90, -180, -90]);
-      map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { ...fitPadding(), top: 90 }, maxZoom: 16, duration: 700 });
+      showRange(s.i0, s.i1);
       setCursor(Math.round((s.i0 + s.i1) / 2));
     }));
   }
@@ -689,8 +918,10 @@ export function initGita({ map, maplibregl, runJob, toast }) {
        <text x="${L - 4}" y="${y(lo + pad) + 3}" fill="#9cbfa9" font-size="10" text-anchor="end">${Math.round(lo + pad)}</text>
        <line x1="${L}" x2="${W - Rr}" y1="${base}" y2="${base}" stroke="#23503a"/>${ticks}
        ${warnBars}
-       <line id="gita-cur" x1="0" x2="0" y1="${T}" y2="${base}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
-    geo = { x, W, L, Rr };
+       ${cruxMark(x, T)}
+       <line id="gita-cur" x1="0" x2="0" y1="${T}" y2="${base}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>
+       <g id="gita-me" visibility="hidden"><line y1="${T}" y2="${base}" stroke="#3b9cff" stroke-width="1.5" stroke-dasharray="3 3"/><circle r="6" fill="#3b9cff" stroke="#fff" stroke-width="2.5"/></g>`;
+    geo = { x, y, W, L, Rr };
     const pr = $('gita-profile');
     const move = (ev) => {
       const r = svg.getBoundingClientRect();
@@ -719,6 +950,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     if (!G || !w || w === drawnW) return;
     drawProfile();
     updateReadout();
+    updatePos();
   }
   new ResizeObserver(fitProfile).observe(body);
 
@@ -730,22 +962,34 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     try { localStorage.removeItem(STORE); } catch { /* ok */ }
   }
 
-  // ---------- Avvio: link ?gpx=… oppure ultima gita ----------
-  const q = new URLSearchParams(location.search).get('gpx');
-  if (q) loadUrl(q);
-  else {
+  // ---------- Avvio: link condiviso, link ?gpx=… oppure ultima gita ----------
+  // Il link condiviso si legge una volta e poi si toglie dall'indirizzo.
+  function fromHash() {
+    if (!location.hash.startsWith('#g=')) return false;
+    const url = location.href;
+    history.replaceState(null, '', location.pathname + location.search);
+    return openShared(url);
+  }
+  window.addEventListener('hashchange', fromHash);
+  function openLast() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE));
-      if (saved?.text) loadText(saved.text, saved.name, false);
+      const last = JSON.parse(localStorage.getItem(STORE));
+      if (!last?.text) return;
+      const t = last.savedId && listSaved().find((x) => x.id === last.savedId);
+      if (t) openSaved(t); else loadText(last.text, last.name, false);
     } catch { /* niente */ }
   }
 
   // Apre come gita un percorso già noto: points = [{lat, lon, ele?}]
-  function openPoints(points, name) {
+  function openPoints(points, name, { persist = false, ...extra } = {}) {
     if (!points || points.length < 2) return toast('Percorso troppo corto.');
     showSheet(false);
-    start({ name, points }, name);
+    start({ name, points, ...extra }, name);
+    if (persist) remember(name, points.map((p) => ({ ...p, ele: p.ele ?? NaN })));
   }
 
-  return { loadText, loadUrl, openPoints, clearGita, get state() { return G; } };
+  const q = new URLSearchParams(location.search).get('gpx');
+  if (!fromHash()) { if (q) loadUrl(q); else openLast(); }
+
+  return { loadText, loadUrl, openPoints, clearGita, setPosition, get state() { return G; } };
 }

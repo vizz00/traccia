@@ -15,7 +15,7 @@ export function polverePointHash(at) {
 }
 
 const API = 'https://api.open-meteo.com/v1/forecast';
-const CACHE_KEY = 'traccia.weather.v1';
+const CACHE_KEY = 'traccia.weather.v2'; // v2: ore e sole per gli orari della gita
 const MAX_AGE_MS = 30 * 60 * 1000;
 const HOURS = [6, 9, 12, 15, 18];
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
@@ -27,6 +27,7 @@ export function weatherUrl(lat, lon, ele, level) {
     longitude: lon.toFixed(3),
     elevation: String(Math.round(ele)),
     hourly: `temperature_2m,snowfall,cloud_cover,freezing_level_height,wind_speed_${level}hPa,wind_direction_${level}hPa`,
+    daily: 'sunrise,sunset',
     past_days: '3',
     forecast_days: '3',
     timezone: 'Europe/Rome',
@@ -82,7 +83,16 @@ export function parseWeather(json, level, nowStr = romeNowString()) {
       dir: wd?.[wi],
     };
   }).filter(Boolean);
+  // Per gli orari: temperatura e nuvole ora per ora di oggi e domani, con alba e tramonto (ore decimali).
+  const hourOf = (t) => (t ? +t.slice(11, 13) + +t.slice(14, 16) / 60 : NaN);
+  const sun = json.daily;
+  const outlook = [day, tomorrow].map((d) => {
+    const k = sun?.time?.indexOf(d) ?? -1;
+    if (k < 0) return null;
+    return { date: d, sunrise: hourOf(sun.sunrise?.[k]), sunset: hourOf(sun.sunset?.[k]), hours: dayIdx(d).map((i) => ({ h: +T[i].slice(11, 13), temp: temp?.[i], cloud: h.cloud_cover?.[i] })) };
+  }).filter((d) => d && Number.isFinite(d.sunset) && Number.isFinite(d.sunrise));
   return {
+    outlook,
     level,
     now: { temp: temp?.[now], zt: zt?.[now], wind: ws?.[now], dir: wd?.[now] },
     snow24: sum(snow.slice(Math.max(0, now - 23), now + 1)),

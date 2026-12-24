@@ -433,6 +433,7 @@ let me = null;
 let lost = false;
 function setLost(v) {
   lost = v;
+  if (v) gita.setPosition(null);
   me?.getElement().classList.toggle('stale', v);
 }
 function showMe(pos) {
@@ -446,6 +447,7 @@ function showMe(pos) {
   follow = false;
   setLost(false);
   locBtn.classList.add('active');
+  gita.setPosition(pos.coords);
 }
 locBtn.addEventListener('click', () => {
   if (!('geolocation' in navigator)) return toast('Posizione non disponibile su questo dispositivo.');

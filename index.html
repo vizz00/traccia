@@ -92,7 +92,7 @@
 
   <section id="gpx-sheet" class="sheet" hidden aria-label="Apri gita">
     <div class="sheet-head">
-      <h2>Gita GPX</h2>
+      <h2>Gite</h2>
       <button id="gpx-close" class="icon-btn" type="button" aria-label="Chiudi">
         <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
@@ -101,9 +101,10 @@
     <button id="gpx-pick" class="primary" type="button">Scegli un file GPX</button>
     <input id="gpx-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
     <form id="gpx-url-form" class="url-row">
-      <input id="gpx-url" type="url" inputmode="url" placeholder="o incolla un link al GPX" aria-label="Link al file GPX">
+      <input id="gpx-url" type="url" inputmode="url" placeholder="o incolla un link (GPX o Traccia)" aria-label="Link al file GPX o link di Traccia">
       <button type="submit" class="chip">Apri</button>
     </form>
+    <div id="saved-list"></div>
   </section>
 
   <section id="gita-card" class="gita" hidden aria-label="Gita"><div id="gita-body"></div></section>
