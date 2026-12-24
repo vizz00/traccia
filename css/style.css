@@ -177,7 +177,7 @@ body {
   box-shadow: 0 -8px 30px rgb(0 0 0 / .35);
 }
 .gita[hidden] { display: none; }
-.gita.folded > #gita-body > :not(.gita-head):not(.gita-stats) { display: none; }
+.gita.folded > #gita-body > :not(.gita-head):not(.gita-stats):not(.gita-pos) { display: none; }
 .gita.folded #gita-fold svg { transform: rotate(180deg); }
 @media (min-width: 700px) {
   .gita { left: 12px; right: auto; bottom: 12px; width: 460px; border: 1px solid var(--line); border-radius: var(--radius); max-height: calc(100vh - 70px); }
@@ -460,3 +460,27 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 .switch input:checked + span, .sw[aria-checked="true"] { box-shadow: none; }
 .snow-date .chip { min-width: 44px; font-size: 22px; }
 .av-key { box-shadow: 0 0 0 1px rgb(255 255 255 / .6); }
+
+/* Gita: posizione, punto chiave, salva/condividi, orari */
+.gita-pos { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding: 9px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--accent); font-size: 14px; }
+.gita-pos[hidden] { display: none; }
+.gita-pos span { color: var(--muted); font-size: 12.5px; }
+.gita-pos.off { border-color: #ffd23f; }
+.gita-pos.off b { color: #ffd23f; }
+.gita-crux { width: 20px; height: 20px; border-radius: 50%; background: #e30613; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .5); font: 800 13px/16px system-ui, sans-serif; text-align: center; pointer-events: none; }
+.gita-crux-row { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 4px; padding: 9px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: 14px system-ui, sans-serif; cursor: pointer; }
+.gita-crux-row i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #e30613; color: #fff; font: 800 14px/22px system-ui, sans-serif; text-align: center; font-style: normal; }
+.gita-crux-row > span { display: flex; flex-direction: column; gap: 2px; }
+.gita-crux-row span span { color: var(--muted); font-size: 12.5px; }
+.gita .gita-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.gita .gita-actions .chip { padding: 10px 4px; }
+.gita-edit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.gita-edit input, .gita-edit textarea, .plan-start input { border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 9px 12px; font: 16px system-ui, sans-serif; }
+.gita-edit textarea { resize: vertical; }
+.plan-head { margin: 10px 0 6px; }
+.plan-head b { font: 800 22px/1.1 var(--display); margin-right: 6px; }
+.plan-head span { color: var(--muted); font-size: 13px; }
+.plan-start { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; }
+.plan-start input { color-scheme: dark; }
+.plan-warn { margin: 8px 0 0; color: #ffd23f; font-size: 13.5px; }
+#saved-list h3 { margin: 16px 0 0; }
