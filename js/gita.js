@@ -26,7 +26,7 @@ function fmtH(h) {
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function initGita({ map, maplibregl, runJob, toast }) {
+export function initGita({ map, maplibregl, runJob, toast, openArchive }) {
   const $ = (id) => document.getElementById(id);
   const openSheet = $('gpx-sheet'), card = $('gita-card'), body = $('gita-body');
   const fileInput = $('gpx-file'), urlInput = $('gpx-url'), btn = $('btn-gpx');
@@ -73,8 +73,13 @@ export function initGita({ map, maplibregl, runJob, toast }) {
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files[0];
     fileInput.value = '';
-    if (f) loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
+    if (f) openFile(f);
   });
+  // Un file enorme non è una gita: è un archivio di itinerari.
+  async function openFile(f) {
+    if (f.size > 15e6) return openArchive(f);
+    loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
+  }
   $('gpx-url-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const url = urlInput.value.trim();
@@ -88,7 +93,7 @@ export function initGita({ map, maplibregl, runJob, toast }) {
     e.preventDefault();
     dropEl.hidden = true;
     const f = e.dataTransfer?.files?.[0];
-    if (f) loadText(await f.text(), f.name.replace(/\.gpx$/i, ''));
+    if (f) openFile(f);
   });
   async function loadUrl(url) {
     try {

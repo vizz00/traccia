@@ -8,6 +8,7 @@ const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] +
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
 import { initRoutePick } from './routepick.js';
+import { initArchive } from './archive.js';
 import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
 import { initAvalancheMap } from './avalmap.js';
@@ -525,8 +526,9 @@ function toast(msg) {
 }
 window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quello che hai già aperto da poco.'));
 
-const gita = initGita({ map, maplibregl, runJob, toast });
-initRoutePick({ map, maplibregl, gita, toast, isOn: (id) => !!settings.overlays[id]?.on });
+const gita = initGita({ map, maplibregl, runJob, toast, openArchive: (f) => archive.load(f) });
+const archive = initArchive({ map, toast, openRoute: (points, name) => gita.openPoints(points, name, { persist: true }) });
+initRoutePick({ map, maplibregl, gita, toast, archive, isOn: (id) => !!settings.overlays[id]?.on });
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
 const offline = initOffline({ map, settings, toast, runJob });

@@ -105,6 +105,22 @@
       <button type="submit" class="chip">Apri</button>
     </form>
     <div id="saved-list"></div>
+    <div id="archive-box">
+      <h3>Archivio di tracce</h3>
+      <p class="note">Un file con tanti itinerari, per esempio Alps.gpx. Resta solo su questo dispositivo.</p>
+      <button id="archive-pick" class="primary secondary" type="button">Carica un archivio</button>
+      <input id="archive-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
+      <progress id="archive-bar" max="1" hidden></progress>
+      <p id="archive-status" class="note" role="status"></p>
+      <div id="archive-tools" hidden>
+        <div class="url-row"><input id="archive-search" type="search" placeholder="Cerca un itinerario nell'archivio" autocomplete="off" aria-label="Cerca un itinerario nell'archivio"></div>
+        <ul id="archive-results" class="off-list"></ul>
+        <div class="url-row">
+          <button id="archive-show" class="chip" type="button" aria-pressed="true">Mostra sulla mappa</button>
+          <button id="archive-remove" class="chip" type="button">Rimuovi</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="gita-card" class="gita" hidden aria-label="Gita"><div id="gita-body"></div></section>
