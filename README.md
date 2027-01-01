@@ -7,6 +7,10 @@ File statici, nessuna compilazione: MapLibre GL è copiato in `vendor/`.
   Fuori: OpenStreetMap (OpenFreeMap) disegnata dall'app, con rilievo e curve di livello fitte; foto Esri.
 - Rilievo per 3D, ombre e pendenze: Mapterhorn (LiDAR dove c'è). Curve di livello: AWS terrarium.
 - Livelli con interruttore e opacità: pendenze, itinerari scialpinistici, sentieri swisstopo.
+- Ricerca: cime e luoghi, più gli itinerari svizzeri di scialpinismo con nome (`data/itinerari-ch.json`, © swisstopo, CAS;
+  si rigenera con `scripts/itinerari-ch.mjs`).
+- La mia raccolta: un GPX con tante tracce caricato dall'utente, tenuto solo sul dispositivo (IndexedDB).
+  Le tracce di Skitourenguru fuori dalla Svizzera non si possono ripubblicare: non vanno aggiunte al repository.
 - 3D solo col pulsante.
 - Offline: l'app si apre senza rete e tiene le tessere già viste.
 

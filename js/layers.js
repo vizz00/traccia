@@ -120,6 +120,15 @@ export const OVERLAYS = [
     opacity: 1,
   },
   {
+    id: 'my-tours',
+    group: 'Percorsi e zone',
+    title: 'La mia raccolta',
+    info: 'Le tracce del file che hai caricato dal menu Gita. Si vedono da vicino; toccane una per aprirla come gita. Restano solo su questo dispositivo.',
+    kind: 'tours',
+    on: false,
+    opacity: 1,
+  },
+  {
     id: 'wildlife',
     group: 'Percorsi e zone',
     age: 'Perimetri ufficiali UFAM, aggiornati ogni anno',

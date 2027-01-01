@@ -453,6 +453,7 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 .key-stations { background: radial-gradient(circle, #ffd24a 0 6px, transparent 6.5px) var(--bg-2); }
 .key-snow { background: linear-gradient(#dff4ff, #6fc3f7); }
 .key-wetsnow { background: linear-gradient(#f6d3ea, #d2359b); }
+.key-my-tours { background: linear-gradient(135deg, transparent 44%, #7a1fa2 44% 56%, transparent 56%) #f4f2ec; }
 .key-ski-tour { background: linear-gradient(135deg, transparent 44%, #d2202f 44% 56%, transparent 56%) #f4f2ec; }
 .key-wildlife { background: repeating-linear-gradient(135deg, #e6a13a 0 4px, #f4f2ec 4px 8px); }
 .key-paths { background: linear-gradient(135deg, transparent 44%, #e0a300 44% 56%, transparent 56%) #f4f2ec; }
@@ -483,4 +484,4 @@ body:has(.st-popup) .map-buttons { visibility: hidden; }
 .plan-start { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; }
 .plan-start input { color-scheme: dark; }
 .plan-warn { margin: 8px 0 0; color: #ffd23f; font-size: 13.5px; }
-#saved-list h3 { margin: 16px 0 0; }
+#collection h3, #saved-list h3 { margin: 16px 0 0; }

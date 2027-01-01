@@ -26,7 +26,7 @@
   <div id="search-bar" class="search-bar" hidden>
     <div class="search-field">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <input id="search-input" type="search" placeholder="Cerca cime, rifugi, luoghi" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Cerca cime, rifugi e luoghi">
+      <input id="search-input" type="search" placeholder="Cerca cime, itinerari, rifugi" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Cerca cime, itinerari, rifugi e luoghi">
       <button id="search-close" class="icon-btn" type="button" aria-label="Chiudi la ricerca">
         <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
@@ -104,6 +104,15 @@
       <input id="gpx-url" type="url" inputmode="url" placeholder="o incolla un link (GPX o Traccia)" aria-label="Link al file GPX o link di Traccia">
       <button type="submit" class="chip">Apri</button>
     </form>
+    <div id="collection" class="collection">
+      <h3>La mia raccolta</h3>
+      <p class="note"></p>
+      <div class="draw-actions">
+        <button type="button" class="chip" data-pick>Carica una raccolta</button>
+        <button type="button" class="chip" data-del hidden>Elimina</button>
+      </div>
+      <input id="collection-file" type="file" accept=".gpx,application/gpx+xml,application/octet-stream,text/xml,application/xml,*/*" hidden>
+    </div>
     <div id="saved-list"></div>
   </section>
 

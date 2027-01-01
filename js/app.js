@@ -8,6 +8,7 @@ const CH_BOUNDS_WIDE = [CH_BOUNDS[0] - 0.22, CH_BOUNDS[1] - 0.15, CH_BOUNDS[2] +
 import { DEM_TILE, DEM_ATTRIBUTION } from './dem.js';
 import { initGita } from './gita.js';
 import { initRoutePick } from './routepick.js';
+import { initMyTours } from './mytours.js';
 import { initDraw } from './draw.js';
 import { initPoint } from './point.js';
 import { initAvalancheMap } from './avalmap.js';
@@ -170,6 +171,9 @@ function buildStyle() {
     } else if (o.kind === 'snow') {
       sources[o.id] = { type: 'raster', tiles: [snowTiles(o.product, snowState.date || shiftDay(isoDay(Date.now()), -4))], tileSize: 256, maxzoom: SNOW_MAXZ, attribution: o.attribution };
       layers.push({ id: o.id, type: 'raster', source: o.id, layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
+    } else if (o.kind === 'tours') {
+      sources[o.id] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+      layers.push({ id: o.id, type: 'line', source: o.id, layout: { visibility, 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#7a1fa2', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 14, 3], 'line-opacity': s.opacity } });
     } else if (o.kind === 'slope') {
       layers.push({ id: 'slope', type: 'raster', source: 'slope', layout: { visibility }, paint: { 'raster-opacity': s.opacity, 'raster-resampling': 'linear' } });
     }
@@ -275,6 +279,7 @@ function setOverlayOn(o, on) {
   for (const id of layerIds(o)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   if (o.kind === 'avalanche' && on) avalMap.update();
   if (o.kind === 'stations' && on) stationsLayer.load();
+  if (o.kind === 'tours') tours.draw();
   saveSettings();
   updateLegend();
   offline?.refresh();
@@ -287,7 +292,7 @@ function setOverlayOpacity(o, v) {
   } else if (o.kind === 'avalanche') {
     map.setPaintProperty(`${o.id}-fill`, 'fill-opacity', avalFill(v));
     map.setPaintProperty(`${o.id}-line`, 'line-opacity', avalLine(v));
-  } else map.setPaintProperty(o.id, 'raster-opacity', v);
+  } else map.setPaintProperty(o.id, o.kind === 'tours' ? 'line-opacity' : 'raster-opacity', v);
   saveSettings();
 }
 
@@ -420,7 +425,7 @@ map.on('click', () => setTimeout(() => {
 renderPanel();
 const avalMap = initAvalancheMap({ map, toast, onAge: (t) => setAge('avalanche', t ? `Bollettino pubblicato il ${shortDate(t)}` : '') });
 map.once('style.load', () => avalMap.update());
-initSearch({ map, maplibregl, toast });
+initSearch({ map, maplibregl, toast, findTours: (q) => tours.search(q) });
 const stationsLayer = initStations({ map, maplibregl, toast, coverCard, onAge: (t) => setAge('stations', `Misure delle ${new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(t)}`) });
 map.once('style.load', () => { if (settings.overlays.stations.on) stationsLayer.load(); });
 
@@ -526,7 +531,12 @@ function toast(msg) {
 window.addEventListener('offline', () => toast('Sei offline: vedi le zone scaricate e quello che hai già aperto da poco.'));
 
 const gita = initGita({ map, maplibregl, runJob, toast });
-initRoutePick({ map, maplibregl, gita, toast, isOn: (id) => !!settings.overlays[id]?.on });
+const isOn = (id) => !!settings.overlays[id]?.on;
+const tours = initMyTours({
+  map, toast, runJob, gita, isOn, setAge,
+  turnOn: (id) => { setOverlayOn(OVERLAYS.find((o) => o.id === id), true); renderPanel(); },
+});
+initRoutePick({ map, maplibregl, gita, toast, isOn, tours });
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
 const offline = initOffline({ map, settings, toast, runJob });

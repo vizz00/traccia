@@ -54,23 +54,33 @@ export const identifyUrl = (lng, lat, b, w, h) =>
     tolerance: '12', mapExtent: `${b[0]},${b[1]},${b[2]},${b[3]}`, imageDisplay: `${w},${h},96`, returnGeometry: 'true', geometryFormat: 'geojson', lang: 'it',
   });
 
-export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
+export function initRoutePick({ map, maplibregl, gita, toast, isOn, tours }) {
   let popup = null;
-  const show = (lngLat, route) => {
+  // routes: una o più [{ name, open }]
+  const show = (lngLat, routes) => {
     popup?.remove();
     const el = document.createElement('div');
     el.className = 'route-pop';
-    const t = document.createElement('b'); t.textContent = route.name;
-    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Apri come gita';
-    btn.addEventListener('click', () => { popup?.remove(); gita.openPoints(route.points, route.name); });
-    el.append(t, btn);
+    for (const route of routes) {
+      const t = document.createElement('b'); t.textContent = route.name;
+      const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Apri come gita';
+      btn.addEventListener('click', () => { popup?.remove(); route.open(); });
+      el.append(t, btn);
+    }
     popup = new maplibregl.Popup({ closeButton: false, offset: 8 }).setLngLat(lngLat).setDOMContent(el).addTo(map);
   };
 
   map.on('click', (e) => {
     // Il tocco sul punto (point.js) aspetta questo esito: se c'è un itinerario sotto il dito apre il suo menu.
     map.__routePick = null;
-    if (!isOn('ski-tour') || map.getZoom() < 11 || document.body.classList.contains('drawing')) return;
+    if (document.body.classList.contains('drawing')) return;
+    const mine = tours?.at(e.point) || [];
+    if (mine.length) {
+      show(e.lngLat, mine.map((t) => ({ name: t.title, open: () => tours.open(t) })));
+      map.__routePick = Promise.resolve(true);
+      return;
+    }
+    if (!isOn('ski-tour') || map.getZoom() < 11) return;
     map.__routePick = (async () => {
       try {
         const b = map.getBounds(), c = map.getCanvas();
@@ -78,7 +88,7 @@ export function initRoutePick({ map, maplibregl, gita, toast, isOn }) {
         if (!res.ok) return false;
         const route = fromIdentify(await res.json());
         if (!route) return false;
-        show(e.lngLat, route);
+        show(e.lngLat, [{ name: route.name, open: () => gita.openPoints(route.points, route.name) }]);
         return true;
       } catch { return false; }
     })();

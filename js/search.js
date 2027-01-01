@@ -37,7 +37,7 @@ export function searchUrl(q, center) {
   return u.href;
 }
 
-export function initSearch({ map, maplibregl, toast }) {
+export function initSearch({ map, maplibregl, toast, findTours }) {
   const btn = document.getElementById('btn-search');
   const bar = document.getElementById('search-bar');
   const input = document.getElementById('search-input');
@@ -67,6 +67,7 @@ export function initSearch({ map, maplibregl, toast }) {
       b.lastChild.textContent = r.sub;
       b.addEventListener('click', () => {
         open(false);
+        if (r.open) { r.open(); return; }
         map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), r.zoom), essential: true });
         if (!pin) { const el = document.createElement('div'); el.className = 'pt-pin'; pin = new maplibregl.Marker({ element: el }).setLngLat([r.lon, r.lat]).addTo(map); } else pin.setLngLat([r.lon, r.lat]);
         setTimeout(() => { pin?.remove(); pin = null; }, 20000);
@@ -78,13 +79,17 @@ export function initSearch({ map, maplibregl, toast }) {
 
   async function run(q) {
     const my = ++seq;
+    // Gli itinerari stanno sul dispositivo: compaiono subito, anche senza rete.
+    const found = await Promise.resolve(findTours?.(q)).catch(() => []) || [];
+    if (my !== seq) return;
+    if (found.length) show(found);
     try {
       const r = await fetch(searchUrl(q, map.getCenter()));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const items = toResults(await r.json(), q);
-      if (my === seq) show(items);
+      if (my === seq) show([...found, ...items]);
     } catch {
-      if (my === seq) { list.innerHTML = ''; toast?.('Ricerca non raggiungibile: serve la rete.'); }
+      if (my === seq && !found.length) { list.innerHTML = ''; toast?.('Ricerca non raggiungibile: serve la rete.'); }
     }
   }
 

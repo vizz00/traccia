@@ -1,7 +1,7 @@
 // Service worker: rende l'app installabile e apribile anche senza rete,
 // e tiene le tessere di mappa già viste per usarle offline.
 // Quando cambi i file dell'app, aumenta il numero di VERSION.
-const VERSION = 'v66';
+const VERSION = 'v67';
 const CACHE = `traccia-shell-${VERSION}`;
 const TILE_CACHE = 'traccia-tiles-v1';
 const FONT_CACHE = 'traccia-fonts-v1';
@@ -41,6 +41,9 @@ const SHELL = [
   'js/plan.js',
   'js/share.js',
   'js/saved.js',
+  'js/tours.js',
+  'js/mytours.js',
+  'data/itinerari-ch.json',
   'vendor/pmtiles.mjs',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
