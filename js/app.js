@@ -430,6 +430,8 @@ const locBtn = document.getElementById('btn-locate');
 let watchId = null;
 let follow = false;
 let me = null;
+// Avvio da solo all'apertura: finché non lo chiedi col pulsante, niente messaggi se il GPS manca o è negato.
+let quiet = true;
 // Segnale perso: il punto diventa grigio (ultima posizione nota) e si continua a cercare.
 let lost = false;
 function setLost(v) {
@@ -453,6 +455,7 @@ function showMe(pos) {
 locBtn.addEventListener('click', () => {
   if (!('geolocation' in navigator)) return toast('Posizione non disponibile su questo dispositivo.');
   follow = true;
+  quiet = false;
   if (me && watchId !== null) {
     map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 14), duration: 600 });
     follow = false;
@@ -467,10 +470,10 @@ function startWatch() {
       navigator.geolocation.clearWatch(watchId);
       watchId = null;
       setLost(true);
-      toast('Permesso di posizione negato. Attivalo in Impostazioni › Safari › Posizione.');
+      if (!quiet) toast('Permesso di posizione negato. Attivalo in Impostazioni › Safari › Posizione.');
       return;
     }
-    if (!lost) toast(me ? 'Segnale GPS perso: il punto grigio è l\'ultima posizione nota. Continuo a cercare.' : 'Non trovo ancora la posizione. Continuo a cercare.');
+    if (!lost && !(quiet && !me)) toast(me ? 'Segnale GPS perso: il punto grigio è l\'ultima posizione nota. Continuo a cercare.' : 'Non trovo ancora la posizione. Continuo a cercare.');
     setLost(true);
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
@@ -532,6 +535,9 @@ initRoutePick({ map, maplibregl, gita, toast, archive, isOn: (id) => !!settings.
 initDraw({ map, toast, openGpx: (text, name) => gita.loadText(text, name), runJob });
 initPoint({ map, maplibregl, runJob });
 const offline = initOffline({ map, settings, toast, runJob });
+
+// La posizione si chiede già all'apertura: compare il punto, la mappa non si sposta.
+if ('geolocation' in navigator) startWatch();
 
 // ---------- App installabile / offline ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
